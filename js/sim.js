@@ -100,9 +100,9 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 /* ---------- State ---------- */
-let G = null, mode = 'menu', playerCount = 1, levelIndex = 0;
+let G = null, mode = 'menu', playerCount = 1, levelIndex = 0, floatSeq = 1;
 
-function newGame(n, index = levelIndex) {
+function newGame(n, index = levelIndex, fromNet = false) {
   playerCount = n; levelIndex = index;
   const level = LEVELS[index], cfg = n === 1 ? level.one : level.two;
   setLayout(level.layout);
@@ -132,11 +132,12 @@ function newGame(n, index = levelIndex) {
   mode = 'play';
   held.clear();
   overlay.hidden = true;
+  if (!fromNet && typeof netCoop !== 'undefined') netCoop.onNewGame();
 }
 const present = d => d.state !== 'away' && d.state !== 'home';
 const nextStep = d => d.plan[d.step]; // undefined when there is nothing left to do
 
-function say(x, y, text, color = '#fff') { G.floats.push({ x, y, text, color, t: 1.6 }); }
+function say(x, y, text, color = '#fff') { G.floats.push({ id: floatSeq++, x, y, text, color, t: 1.6 }); }
 function award(p, points, text) {
   G.score = Math.max(0, G.score + points);
   say(p.x, p.y - 26, `${text} ${points > 0 ? '+' : ''}${points}`, points > 0 ? '#c8f7a6' : '#ffb3a7');

@@ -740,9 +740,13 @@ function promptFor(p) {
   return s && s !== BIN ? ['use', p.item === s.kind ? 'Put back' : `Take ${ITEMS[s.kind]}`] : null;
 }
 function drawPrompt(p) {
+  if (typeof netCoop !== 'undefined' && netCoop.isOnline) {
+    if ((netCoop.role === 'host' && p.i !== 0) || (netCoop.role === 'client' && p.i !== 1)) return;
+  }
   const hint = p.stun > 0 ? null : promptFor(p);
   if (!hint) return;
-  const key = (padActive[p.i] ? PAD_KEYS : PROMPT_KEYS)[p.i][hint[0]], low = p.y > 480, [x, y0] = screen(p.x, p.y, low ? 2.1 : 0), y = y0 + (low ? -14 : 34);
+  const keySlot = typeof netCoop !== 'undefined' && netCoop.isOnline && netCoop.role === 'client' ? 0 : p.i;
+  const key = (padActive[keySlot] ? PAD_KEYS : PROMPT_KEYS)[keySlot][hint[0]], low = p.y > 480, [x, y0] = screen(p.x, p.y, low ? 2.1 : 0), y = y0 + (low ? -14 : 34);
   ctx.font = font(13); ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
   const w = ctx.measureText(hint[1]).width + 40;
   pill(x, y, w + 4, 28, '#203e46'); pill(x, y, w, 24, '#fff8e6');
@@ -851,11 +855,11 @@ function updateAtmosphere(dt) {
 
 /* ---------- Per-frame sync ---------- */
 let shown = null, views = null, clock = 0;
-const treatViews = new Map(), seenFloats = new WeakSet();
+const treatViews = new Map(), seenFloats = new Set();
 function buildViews() {
   if (views) for (const v of [...views.players, ...views.dogs, ...views.owners, views.mailman]) discard(v.root);
   for (const m of treatViews.values()) scene.remove(m);
-  treatViews.clear();
+  treatViews.clear(); seenFloats.clear();
   shown = G;
   if (builtLayout !== LAYOUT) buildClinic();
   const mailman = buildPerson('#3b6ea5', '#e5b28a', '#4a3525', 'cap');
@@ -997,8 +1001,9 @@ function draw(realDt = 1 / 60) {
   }
 
   for (const f of G.floats) {
-    if (seenFloats.has(f)) continue;
-    seenFloats.add(f);
+    const fid = f.id ?? f;
+    if (seenFloats.has(fid)) continue;
+    seenFloats.add(fid);
     if (/POP|Bonk/.test(f.text)) burst(f.x, f.y, ['#ffd84d', '#ffffff'], 12);
     else if (/ZOOMIES|Mailman/.test(f.text)) burst(f.x, f.y, ['#ffd84d', '#ff7a4d', '#ffffff'], 18, GEO.ball, 0.4, 0.18);
     else if (/Good dog|All better|Coned/.test(f.text)) burst(f.x, f.y + 20, ['#ff6f8b', '#ff9db0'], 7, HEART, 1.3, 0.15);
