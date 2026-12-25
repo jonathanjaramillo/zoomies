@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zoomies ER: boarding prototype</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: #20343a; color: #f4efe2;
+         font: 15px/1.4 ui-rounded, "SF Pro Rounded", system-ui, sans-serif; }
+  main { width: min(100%, 1000px, calc((100vh - 190px) * 1.6)); min-width: min(100%, 560px);
+         margin: 0 auto; padding: 12px; }
+  #hud { display: grid; grid-template-columns: auto repeat(3, 1fr); gap: 8px; margin-bottom: 8px; }
+  .card { background: #2d474e; border-radius: 8px; padding: 7px 10px; min-width: 0; }
+  #clock { font-size: 24px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .name { font-weight: 700; }
+  .trait, .status { font-size: 13px; }
+  .trait { color: #b9cdd0; }
+  .bar { height: 8px; border-radius: 4px; background: #1a2b30; overflow: hidden; margin: 4px 0; }
+  .bar i { display: block; height: 100%; width: 0; }
+  #stage { position: relative; }
+  canvas { display: block; width: 100%; border-radius: 8px; }
+  #overlay { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 8px;
+             background: rgba(20, 34, 39, .86); overflow: auto; padding: 12px; }
+  #overlay[hidden] { display: none; }
+  #panel { max-width: 580px; }
+  h1 { margin: 0 0 6px; font-size: 32px; line-height: 1.1; }
+  #panel p { margin: 6px 0; }
+  #panel ul { margin: 8px 0; padding-left: 20px; }
+  button { font: inherit; font-weight: 700; border: 0; border-radius: 8px; padding: 10px 18px;
+           margin: 8px 8px 0 0; background: #ffc857; color: #20343a; cursor: pointer; }
+  button:hover { background: #ffd67e; }
+  button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  #keys { display: flex; flex-wrap: wrap; gap: 4px 24px; margin-top: 8px; font-size: 13px; color: #cfdcdd; }
+  kbd { font: inherit; font-weight: 700; color: #fff; background: #3c5a62; border-radius: 4px; padding: 0 5px; }
+</style>
+</head>
+<body>
+<main>
+  <div id="hud"></div>
+  <div id="stage">
+    <canvas id="c" aria-label="Boarding facility game board"></canvas>
+    <div id="overlay"><div id="panel"></div></div>
+  </div>
+  <div id="keys">
+    <span><b>P1</b> <kbd>WASD</kbd> move, <kbd>E</kbd> use / hold to latch, <kbd>Q</kbd> leash, <kbd>F</kbd> treat</span>
+    <span><b>P2</b> <kbd>Arrows</kbd> move, <kbd>.</kbd> use / hold to latch, <kbd>,</kbd> leash, <kbd>/</kbd> treat</span>
+    <span><kbd>P</kbd> pause</span>
+  </div>
+</main>
+<script>
+'use strict';
+
+/* ---------- Tuning: change these to change how the game feels ---------- */
+const TUNE = {
+  shiftSeconds: 180,
+  arrivals: [0, 7, 15],          // seconds into the shift
+  pickups: [120, 133, 146],
+  playerSpeed: 190,
+  latchHold: 0.55,               // seconds holding "use" to latch a door
+  unlatchedEscape: 5,            // seconds for any dog to nudge open an unlatched door
+  huskyPick: 7,                  // seconds for the husky to work open a latched door
+  huskyCooldown: 14,
+  settle: 3,                     // grace period after you unleash a dog
+  needEvery: [11, 17],
+  stressNeed: 3.6,               // stress per second with an unmet need
+  stressLoose: 1.2,
+  stressRest: -1,
+  stressYard: -8,
+  wiggleAt: 70, bowAt: 86,       // zoomies launch at 100
+  zoomSpeed: 340,
+  zoomSeconds: 14,
+  zoomYardSeconds: 5,            // time in the yard needed to burn zoomies out
+  contagionRange: 150,
+  contagion: 10,                 // stress per second near a zooming dog
+  barkRange: 230, barkStress: 4,
+  treatRange: 170, treatCooldown: 3, treatEat: 2.2,
+};
+
+const BREEDS = [
+  { id: 'husky',   name: 'Biscuit', breed: 'Husky',   trait: 'Picks latches',      color: '#8fa9c4', excite: 1 },
+  { id: 'beagle',  name: 'Waffles', breed: 'Beagle',  trait: 'Barks at neighbors', color: '#d98a4b', excite: 1 },
+  { id: 'terrier', name: 'Pixel',   breed: 'Terrier', trait: 'Catches zoomies easily', color: '#e8d9b0', excite: 1.5 },
+];
+
+/* ---------- Map ---------- */
+const W = 960, H = 600, R = 14, HALF = 36;
+const MAT = { x: 10, y: 240, w: 78, h: 120 };
+const BIN = { x: 205, y: 212 };
+const DOORS = [];
+for (let i = 0; i < 6; i++) {
+  const top = i < 3, x = (i % 3) * 205 + 102;
+  DOORS.push({ id: i, x, y: top ? 185 : 415, vertical: false,
+    inner: { x, y: top ? 145 : 455 }, outer: { x, y: top ? 222 : 378 } });
+}
+DOORS.push({ id: 6, x: 620, y: 300, vertical: true, inner: { x: 660, y: 300 }, outer: { x: 580, y: 300 } });
+const GATE = 6;
+
+const WALLS = [
+  { x: 0, y: 0, w: W, h: 10 }, { x: 0, y: H - 10, w: W, h: 10 },
+  { x: 0, y: 0, w: 10, h: H }, { x: W - 10, y: 0, w: 10, h: H },
+  { x: 615, y: 0, w: 10, h: 300 - HALF }, { x: 615, y: 300 + HALF, w: 10, h: 300 - HALF },
+];
+for (const x of [205, 410]) WALLS.push({ x: x - 5, y: 0, w: 10, h: 190 }, { x: x - 5, y: 410, w: 10, h: 190 });
+for (const y of [180, 410]) {
+  let from = 0;
+  for (const x of [102, 307, 512]) { WALLS.push({ x: from, y, w: x - HALF - from, h: 10 }); from = x + HALF; }
+  WALLS.push({ x: from, y, w: 620 - from, h: 10 });
+}
+const doorRect = d => d.vertical
+  ? { x: d.x - 5, y: d.y - HALF, w: 10, h: HALF * 2, door: d }
+  : { x: d.x - HALF, y: d.y - 5, w: HALF * 2, h: 10, door: d };
+
+// Region ids: 0-5 kennels, 6 yard, 'hall'. A kennel's (or the yard's) id is also its door's id.
+function region(p) {
+  if (p.x > 620) return GATE;
+  const col = Math.min(2, Math.floor(p.x / 205));
+  return p.y < 185 ? col : p.y > 415 ? 3 + col : 'hall';
+}
+
+/* ---------- Helpers ---------- */
+const rand = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+/* ---------- State ---------- */
+let G = null, mode = 'menu', playerCount = 1;
+
+function newGame(n) {
+  playerCount = n;
+  for (const d of DOORS) { d.state = 'open'; d.push = 0; }
+  const order = [0, 1, 2].sort(() => Math.random() - 0.5);
+  G = {
+    t: 0, score: 0, shake: 0, treats: [], floats: [],
+    stats: { escapes: 0, zoomies: 0, caught: 0, yardBurns: 0, bestChain: 0, home: 0 },
+    players: Array.from({ length: n }, (_, i) => ({
+      i, x: 330 + i * 50, y: 300, dx: 0, dy: 0, face: { x: 1, y: 0 }, color: ['#ff6b6b', '#4ecdc4'][i],
+      bowl: false, dog: null, hold: null, stun: 0, treatCd: 0, trail: [], kx: 0, ky: 0 })),
+    dogs: BREEDS.map((b, i) => ({
+      ...b, i, x: 45, y: 268 + i * 32, vx: 0, vy: 0, state: 'away', stress: 20, need: null,
+      needIn: rand(7, 12), wanted: false, pickupAt: TUNE.pickups[order[i]], settle: 0, playT: 0,
+      goal: null, goalT: 0, pickCd: 6, barkIn: 2, zoomT: 0, yardT: 0, eat: 0, calm: false, bumpCd: 0,
+      phase: rand(0, 6) })),
+  };
+  mode = 'play';
+  held.clear();
+  overlay.hidden = true;
+}
+
+function say(x, y, text, color = '#fff') { G.floats.push({ x, y, text, color, t: 1.6 }); }
+function award(p, points, text) {
+  G.score += points;
+  say(p.x, p.y - 26, `${text} ${points > 0 ? '+' : ''}${points}`, points > 0 ? '#c8f7a6' : '#ffb3a7');
+}
+
+/* ---------- Collision ---------- */
+function collide(e, extraGate) {
+  const hits = [];
+  const solids = WALLS.slice();
+  for (const d of DOORS) if (d.state !== 'open' || (extraGate && d.id === GATE)) solids.push(doorRect(d));
+  for (const r of solids) {
+    const nx = clamp(e.x, r.x, r.x + r.w), ny = clamp(e.y, r.y, r.y + r.h);
+    let dx = e.x - nx, dy = e.y - ny, m = Math.hypot(dx, dy);
+    if (m >= R) continue;
+    if (m < 0.001) { // center is inside the wall: leave along the thin side
+      if (r.w < r.h) { dx = e.x < r.x + r.w / 2 ? -1 : 1; dy = 0; e.x = dx < 0 ? r.x - R : r.x + r.w + R; }
+      else { dy = e.y < r.y + r.h / 2 ? -1 : 1; dx = 0; e.y = dy < 0 ? r.y - R : r.y + r.h + R; }
+    } else {
+      dx /= m; dy /= m;
+      e.x = nx + dx * R; e.y = ny + dy * R;
+    }
+    hits.push({ nx: dx, ny: dy, door: r.door });
+  }
+  return hits;
+}
+
+/* ---------- Player actions ---------- */
+function nearestDoor(p) {
+  let best = null, bd = 58;
+  for (const d of DOORS) { const k = dist(p, d); if (k < bd) { bd = k; best = d; } }
+  return best;
+}
+function doorBlocked(d) {
+  const r = doorRect(d);
+  return [...G.players, ...G.dogs.filter(g => g.state !== 'away' && g.state !== 'home')].some(e =>
+    Math.hypot(e.x - clamp(e.x, r.x, r.x + r.w), e.y - clamp(e.y, r.y, r.y + r.h)) < R - 1);
+}
+function feed(p, dog) {
+  p.bowl = false; dog.need = null; dog.needIn = rand(...TUNE.needEvery);
+  dog.stress = Math.max(0, dog.stress - 25);
+  award(dog, 20, 'Fed');
+}
+function pressUse(p) {
+  if (p.stun > 0) return;
+  const door = nearestDoor(p);
+  if (p.bowl) {
+    const hungry = G.dogs.find(d => d.need === 'food' && ['free', 'leashed'].includes(d.state) &&
+      ((region(d) === region(p) && dist(d, p) < 55) || (door && door.id !== GATE && region(d) === door.id)));
+    if (hungry) return feed(p, hungry);
+  }
+  if (dist(p, BIN) < 48) { p.bowl = !p.bowl; return; }
+  if (!door) return;
+  if (door.state === 'latched' && door.push > 0) {
+    door.push = 0;
+    for (const d of G.dogs) if (region(d) === door.id) d.pickCd = TUNE.huskyCooldown;
+    return say(door.x, door.y, 'Shooed!');
+  }
+  if (door.state === 'open') {
+    if (doorBlocked(door)) return say(door.x, door.y, 'Doorway blocked');
+    door.state = 'closed'; door.push = 0;
+    p.hold = { door, t: 0, tapOpens: false };
+  } else p.hold = { door, t: 0, tapOpens: true };
+}
+function releaseUse(p) {
+  const h = p.hold; p.hold = null;
+  if (h && h.tapOpens && h.door.state !== 'open') { h.door.state = 'open'; h.door.push = 0; }
+}
+function pressLeash(p) {
+  if (p.stun > 0) return;
+  if (p.dog) {
+    const d = p.dog; p.dog = null; d.state = 'free'; d.settle = TUNE.settle; d.goal = null; return;
+  }
+  let best = null, bd = 50;
+  for (const d of G.dogs) {
+    if (!['waiting', 'free', 'zoom'].includes(d.state)) continue;
+    const k = dist(p, d);
+    if (k < bd && (region(p) === region(d) || k < 30)) { bd = k; best = d; }
+  }
+  if (!best) return;
+  if (best.state === 'zoom') {
+    const cornered = G.players.some(q => q !== p && dist(q, best) < 90);
+    if (best.eat <= 0 && !cornered) return say(best.x, best.y - 20, 'Too fast! Use a treat');
+    best.stress = 45; best.eat = 0; G.stats.caught++;
+    award(best, 40, 'Caught');
+  }
+  best.state = 'leashed'; p.dog = best; p.trail = [];
+}
+function pressTreat(p) {
+  if (p.stun > 0 || p.treatCd > 0) return;
+  p.treatCd = TUNE.treatCooldown;
+  G.treats.push({ x: p.x, y: p.y, vx: p.face.x * 420, vy: p.face.y * 420, fly: 0.38, life: 7 });
+}
+
+/* ---------- Dog brains ---------- */
+function reachable(a, b) {
+  if (a === b) return true;
+  return (a === 'hall' || DOORS[a].state === 'open') && (b === 'hall' || DOORS[b].state === 'open');
+}
+// Next straight-line point on the way to a target, going through doorways squarely.
+function route(e, target) {
+  const a = region(e), b = region(target);
+  if (a === b) return target;
+  const d = DOORS[a === 'hall' ? b : a];
+  const from = a === 'hall' ? d.outer : d.inner, to = a === 'hall' ? d.inner : d.outer;
+  const lined = d.vertical ? Math.abs(e.y - d.y) < 12 : Math.abs(e.x - d.x) < 12;
+  return lined ? to : from;
+}
+function walk(d, target, speed, dt) {
+  const p = route(d, target), k = dist(d, p);
+  if (k < 3) return;
+  const s = Math.min(speed * dt, k);
+  d.x += (p.x - d.x) / k * s; d.y += (p.y - d.y) / k * s;
+}
+function pointIn(r) {
+  if (r === 'hall') return { x: rand(110, 580), y: rand(220, 380) };
+  if (r === GATE) return { x: rand(660, 920), y: rand(50, 550) };
+  return { x: (r % 3) * 205 + rand(40, 165), y: r < 3 ? rand(40, 145) : rand(455, 560) };
+}
+function launch(d) {
+  for (const p of G.players) if (p.dog === d) p.dog = null;
+  const a = rand(0, Math.PI * 2);
+  Object.assign(d, { state: 'zoom', stress: 100, zoomT: TUNE.zoomSeconds, yardT: 0, eat: 0,
+    vx: Math.cos(a) * TUNE.zoomSpeed, vy: Math.sin(a) * TUNE.zoomSpeed });
+  G.stats.zoomies++;
+  G.stats.bestChain = Math.max(G.stats.bestChain, G.dogs.filter(o => o.state === 'zoom').length);
+  G.shake = 0.35;
+  say(d.x, d.y - 24, 'ZOOMIES!', '#ffdf6b');
+}
+function updateStress(d, dt) {
+  const r = region(d);
+  let rate = 0;
+  if (r === GATE) rate = TUNE.stressYard;
+  else if (d.need) rate = TUNE.stressNeed;
+  else if (r === 'hall' && d.state !== 'leashed') rate = TUNE.stressLoose;
+  else rate = TUNE.stressRest;
+  for (const z of G.dogs)
+    if (z !== d && z.state === 'zoom' && dist(z, d) < TUNE.contagionRange) rate += TUNE.contagion;
+  if (rate > 0) rate *= d.excite * (d.calm ? 0.35 : 1);
+  d.stress = clamp(d.stress + rate * dt, 0, 100);
+  if (d.stress >= 100) launch(d);
+}
+function updateNeeds(d, dt) {
+  const inYard = region(d) === GATE;
+  if (!d.need && !d.wanted && !inYard && (d.needIn -= dt) <= 0) d.need = Math.random() < 0.5 ? 'food' : 'play';
+  if (inYard && d.need === 'play') {
+    d.playT += dt;
+    if (d.playT > 3) {
+      d.need = null; d.playT = 0; d.needIn = rand(...TUNE.needEvery); award(d, 25, 'Played');
+    }
+  }
+}
+function nearTreat(d) {
+  let best = null, bd = TUNE.treatRange;
+  for (const t of G.treats) {
+    const k = dist(t, d);
+    if (t.fly <= 0 && k < bd && reachable(region(d), region(t))) { bd = k; best = t; }
+  }
+  return best;
+}
+function eatIfClose(d, t) {
+  if (dist(d, t) > 16) return;
+  G.treats.splice(G.treats.indexOf(t), 1);
+  d.eat = TUNE.treatEat;
+}
+function updateFree(d, dt) {
+  if (d.eat > 0) { d.eat -= dt; return; }
+  d.settle -= dt; d.pickCd -= dt;
+  const treat = nearTreat(d), before = region(d);
+  if (treat) { walk(d, treat, 150, dt); eatIfClose(d, treat); }
+  else if (d.settle <= 0) {
+    const door = DOORS[before];
+    d.goalT -= dt;
+    if (before !== 'hall' && before !== GATE) {
+      if (door.state === 'open') { if (!d.goal || region(d.goal) !== 'hall') d.goal = pointIn('hall'); d.goalT = 4; }
+      else {
+        const picks = d.id === 'husky' && d.stress > 30 && d.pickCd <= 0;
+        if (door.state === 'closed' || picks) {
+          d.goal = door.inner; d.goalT = 0.5;
+          door.push += dt / (door.state === 'closed' ? TUNE.unlatchedEscape : TUNE.huskyPick);
+          if (door.push >= 1) {
+            door.state = 'open'; door.push = 0; d.pickCd = TUNE.huskyCooldown;
+            say(door.x, door.y, 'Door open!', '#ffb3a7');
+          }
+        }
+      }
+    }
+    if (!d.goal || d.goalT <= 0 || !reachable(before, region(d.goal))) {
+      const wanders = (before === 'hall' || before === GATE) && DOORS[GATE].state === 'open' && Math.random() < 0.25;
+      d.goal = pointIn(wanders ? (before === 'hall' ? GATE : 'hall') : before);
+      d.goalT = rand(1.5, 4);
+    }
+    walk(d, d.goal, 75, dt);
+  }
+  collide(d);
+  if (before !== 'hall' && before !== GATE && region(d) === 'hall') {
+    G.stats.escapes++; award(d, -15, 'Escaped');
+  }
+}
+function updateZoom(d, dt) {
+  d.zoomT -= dt; d.bumpCd -= dt;
+  const inYard = region(d) === GATE;
+  if (d.eat > 0) d.eat -= dt;
+  else {
+    const treat = nearTreat(d);
+    if (treat) { walk(d, treat, TUNE.zoomSpeed * 0.8, dt); eatIfClose(d, treat); collide(d); }
+    else {
+      d.x += d.vx * dt; d.y += d.vy * dt;
+      let bounced = false;
+      for (const h of collide(d, inYard)) {
+        if (h.door && h.door.state === 'closed') {
+          h.door.state = 'open'; h.door.push = 0; say(h.door.x, h.door.y, 'POP!', '#ffdf6b'); G.shake = 0.15;
+        }
+        const dot = d.vx * h.nx + d.vy * h.ny;
+        if (dot < 0) { d.vx -= 2 * dot * h.nx; d.vy -= 2 * dot * h.ny; bounced = true; }
+      }
+      if (bounced) {
+        const a = Math.atan2(d.vy, d.vx) + rand(-0.35, 0.35);
+        d.vx = Math.cos(a) * TUNE.zoomSpeed; d.vy = Math.sin(a) * TUNE.zoomSpeed;
+      }
+    }
+    for (const p of G.players) if (d.bumpCd <= 0 && dist(p, d) < R * 2) bump(d, p);
+  }
+  if (inYard && (d.yardT += dt) >= TUNE.zoomYardSeconds) {
+    d.state = 'free'; d.stress = 10; d.calm = true; d.goal = null; d.settle = 1; d.eat = 0;
+    G.stats.yardBurns++; award(d, 75, 'All zoomed out');
+  } else if (d.zoomT <= 0) {
+    d.state = 'free'; d.stress = 45; d.goal = null; d.settle = 2; d.eat = 0;
+    say(d.x, d.y - 24, 'Worn out... for now');
+  }
+}
+function bump(d, p) {
+  d.bumpCd = 1; p.stun = 0.6; p.hold = null;
+  const k = dist(p, d) || 1, nx = (p.x - d.x) / k, ny = (p.y - d.y) / k;
+  p.kx = nx * 260; p.ky = ny * 260;
+  const dot = d.vx * nx + d.vy * ny;
+  if (dot > 0) { d.vx -= 2 * dot * nx; d.vy -= 2 * dot * ny; }
+  if (p.dog) { p.dog.state = 'free'; p.dog.settle = 0.8; p.dog.goal = null; p.dog = null; }
+  say(p.x, p.y - 26, p.bowl ? 'Bonk! Dropped the bowl' : 'Bonk!');
+  p.bowl = false; G.shake = 0.2;
+}
+function updateDog(d, dt) {
+  if (d.state === 'home') return;
+  if (d.state === 'away') {
+    if (G.t >= TUNE.arrivals[d.i]) { d.state = 'waiting'; say(100, d.y, `${d.name} is here`); }
+    return;
+  }
+  if (!d.wanted && G.t >= d.pickupAt) {
+    d.wanted = true; d.need = null; say(130, 300, `${d.name}'s owner is here!`, '#c8f7a6');
+  }
+  if (d.id === 'beagle' && (d.need || d.stress > 50 || d.state === 'zoom') && (d.barkIn -= dt) <= 0) {
+    d.barkIn = 3; say(d.x, d.y - 22, 'WOOF!', '#ffcf9e');
+    for (const o of G.dogs)
+      if (o !== d && !['away', 'home', 'zoom'].includes(o.state) && dist(o, d) < TUNE.barkRange)
+        o.stress = Math.min(99.9, o.stress + TUNE.barkStress * (o.calm ? 0.35 : 1));
+  }
+  if (d.state === 'free') updateFree(d, dt);
+  if (d.state === 'zoom') return updateZoom(d, dt);
+  updateNeeds(d, dt);
+  updateStress(d, dt);
+  if (d.state === 'leashed' && d.wanted && d.x < 100 && d.y > MAT.y && d.y < MAT.y + MAT.h) {
+    for (const p of G.players) if (p.dog === d) p.dog = null;
+    d.state = 'home'; G.stats.home++;
+    award({ x: 110, y: d.y }, 100 + Math.round(100 - d.stress), `${d.name} went home`);
+  }
+}
+
+/* ---------- Players ---------- */
+function updatePlayer(p, dt) {
+  p.stun = Math.max(0, p.stun - dt); p.treatCd = Math.max(0, p.treatCd - dt);
+  if (p.stun > 0) {
+    p.x += p.kx * dt; p.y += p.ky * dt; p.kx *= 0.9; p.ky *= 0.9;
+  } else {
+    const m = Math.hypot(p.dx, p.dy);
+    if (m) {
+      p.face = { x: p.dx / m, y: p.dy / m };
+      p.x += p.face.x * TUNE.playerSpeed * dt; p.y += p.face.y * TUNE.playerSpeed * dt;
+    }
+  }
+  collide(p);
+  if (p.hold) {
+    const h = p.hold; h.t += dt;
+    if (h.door.state === 'open' || dist(p, h.door) > 70) p.hold = null;
+    else if (h.t >= TUNE.latchHold && h.door.state === 'closed') {
+      h.door.state = 'latched'; h.door.push = 0; p.hold = null; say(h.door.x, h.door.y, 'Click!');
+    }
+  }
+  const d = p.dog;
+  if (d) { // the dog walks the player's own trail, so it never cuts through a wall
+    const last = p.trail[p.trail.length - 1];
+    if (!last || dist(last, p) > 6) p.trail.push({ x: p.x, y: p.y });
+    let budget = 230 * dt;
+    while (budget > 0 && p.trail.length && dist(d, p) > 34) {
+      const t = p.trail[0], k = dist(d, t);
+      if (k <= budget) { d.x = t.x; d.y = t.y; budget -= k; p.trail.shift(); }
+      else { d.x += (t.x - d.x) / k * budget; d.y += (t.y - d.y) / k * budget; budget = 0; }
+    }
+    collide(d);
+    if (dist(d, p) > 130) { p.dog = null; d.state = 'free'; d.settle = 0.5; d.goal = null; say(d.x, d.y, 'Leash slipped'); }
+  }
+}
+
+/* ---------- Tick ---------- */
+function update(dt) {
+  G.t += dt; G.shake = Math.max(0, G.shake - dt);
+  for (const p of G.players) updatePlayer(p, dt);
+  for (const t of G.treats) {
+    if (t.fly > 0) {
+      const old = { x: t.x, y: t.y };
+      t.x += t.vx * dt; t.y += t.vy * dt; t.fly -= dt;
+      if (collide(t).length) { t.fly = 0; if (region(old) !== region(t)) Object.assign(t, old); }
+    } else t.life -= dt;
+  }
+  G.treats = G.treats.filter(t => t.life > 0);
+  for (const d of G.dogs) updateDog(d, dt);
+  for (const f of G.floats) { f.t -= dt; f.y -= 16 * dt; }
+  G.floats = G.floats.filter(f => f.t > 0);
+  if (G.dogs.every(d => d.state === 'home') || G.t >= TUNE.shiftSeconds) endGame();
+}
+
+/* ---------- Drawing ---------- */
+const canvas = document.getElementById('c'), ctx = canvas.getContext('2d');
+const calmMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const stressColor = s => s >= TUNE.bowAt ? '#ff6b6b' : s >= TUNE.wiggleAt ? '#ffc857' : '#8fd694';
+
+function text(s, x, y, size, color, align = 'center') {
+  ctx.font = `700 ${size}px ui-rounded, system-ui, sans-serif`;
+  ctx.textAlign = align; ctx.textBaseline = 'middle'; ctx.fillStyle = color; ctx.fillText(s, x, y);
+}
+function meter(x, y, w, v, color) {
+  ctx.fillStyle = '#20343a'; ctx.fillRect(x - w / 2, y, w, 6);
+  ctx.fillStyle = color; ctx.fillRect(x - w / 2 + 1, y + 1, (w - 2) * clamp(v, 0, 1), 4);
+}
+function drawMap() {
+  ctx.fillStyle = '#e6dcc6'; ctx.fillRect(0, 0, W, H);
+  for (let i = 0; i < 6; i++) {
+    const x = (i % 3) * 205, y = i < 3 ? 0 : 415;
+    ctx.fillStyle = i % 2 ? '#c9d8d3' : '#bccfca'; ctx.fillRect(x, y, 205, 185);
+    text(`Kennel ${i + 1}`, x + 102, i < 3 ? 24 : 577, 14, '#5b7672');
+  }
+  ctx.fillStyle = '#9cc283'; ctx.fillRect(620, 0, 340, H);
+  text('Play yard', 785, 28, 16, '#486b35');
+  ctx.fillStyle = '#c98d6b'; ctx.fillRect(MAT.x, MAT.y, MAT.w, MAT.h);
+  text('Front door', MAT.x + 4, MAT.y - 10, 13, '#7a4f36', 'left');
+  ctx.fillStyle = '#7a4f36'; ctx.fillRect(BIN.x - 22, 192, 44, 26);
+  text('FOOD', BIN.x, 205, 13, '#fff');
+  ctx.fillStyle = '#4b666b';
+  for (const w of WALLS) ctx.fillRect(w.x, w.y, w.w, w.h);
+  for (const d of DOORS) {
+    const r = doorRect(d), rattle = d.push > 0 ? Math.sin(G.t * 45) * 2 : 0;
+    ctx.fillStyle = d.state === 'latched' ? '#2f7d4f' : '#e09f3e';
+    if (d.state === 'open') { // swung aside
+      if (d.vertical) ctx.fillRect(d.x, d.y - HALF - 4, 34, 6); else ctx.fillRect(d.x - HALF - 4, d.id < 3 ? d.y - 34 : d.y, 6, 34);
+    } else {
+      ctx.fillRect(r.x + rattle, r.y + rattle, r.w, r.h);
+      if (d.state === 'latched') { ctx.fillStyle = '#fff'; ctx.fillRect(d.x - 5 + rattle, d.y - 5 + rattle, 10, 10); }
+      if (d.push > 0) meter(d.x, d.vertical ? d.y - 52 : d.id < 3 ? d.y + 12 : d.y - 18, 54, d.push, '#ff6b6b');
+    }
+  }
+}
+function drawDog(d) {
+  if (d.state === 'away' || d.state === 'home') return;
+  const zoom = d.state === 'zoom', stage = zoom ? 3 : d.stress >= TUNE.bowAt ? 2 : d.stress >= TUNE.wiggleAt ? 1 : 0;
+  const wig = stage && !calmMotion.matches ? Math.sin(G.t * (zoom ? 40 : 22) + d.phase) * stage * 1.4 : 0;
+  if (zoom && d.eat <= 0) {
+    ctx.strokeStyle = 'rgba(255,107,107,.55)'; ctx.lineWidth = 4; ctx.beginPath();
+    ctx.moveTo(d.x, d.y); ctx.lineTo(d.x - d.vx * 0.12, d.y - d.vy * 0.12); ctx.stroke();
+  }
+  ctx.save(); ctx.translate(d.x + wig, d.y);
+  if (stage === 2) ctx.scale(1.25, 0.72); // play bow
+  ctx.fillStyle = d.color; ctx.strokeStyle = zoom ? '#d62839' : '#20343a'; ctx.lineWidth = zoom ? 4 : 2.5;
+  ctx.beginPath();
+  if (d.id === 'husky') {
+    ctx.moveTo(-13, -5); ctx.lineTo(-10, -20); ctx.lineTo(-2, -12); ctx.lineTo(2, -12); ctx.lineTo(10, -20);
+    ctx.lineTo(13, -5); ctx.arc(0, 0, 14, -0.35, Math.PI + 0.35);
+  } else if (d.id === 'beagle') ctx.roundRect(-14, -12, 28, 24, 6);
+  else { ctx.moveTo(0, -17); ctx.lineTo(15, 12); ctx.lineTo(-15, 12); }
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#20343a';
+  ctx.beginPath(); ctx.arc(-4, -1, 2, 0, 7); ctx.arc(4, -1, 2, 0, 7); ctx.fill();
+  ctx.restore();
+  meter(d.x, d.y + 19, 36, d.stress / 100, stressColor(d.stress));
+  const bubble = d.eat > 0 ? 'NOM' : zoom ? null : d.wanted ? 'HOME' : d.need === 'food' ? 'FOOD' : d.need === 'play' ? 'PLAY' : null;
+  if (bubble) {
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.roundRect(d.x - 23, d.y - 43, 46, 18, 6); ctx.fill();
+    text(bubble, d.x, d.y - 34, 13, bubble === 'HOME' ? '#2f7d4f' : '#20343a');
+  }
+}
+function drawPlayer(p) {
+  if (p.dog) {
+    ctx.strokeStyle = p.color; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.dog.x, p.dog.y); ctx.stroke();
+  }
+  ctx.fillStyle = p.color; ctx.strokeStyle = '#20343a'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(p.x, p.y, R, 0, 7); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#20343a'; ctx.beginPath(); ctx.arc(p.x + p.face.x * 9, p.y + p.face.y * 9, 3.5, 0, 7); ctx.fill();
+  text(p.stun > 0 ? '@' : String(p.i + 1), p.x - p.face.x * 3, p.y - p.face.y * 3, 13, '#20343a');
+  if (p.bowl) { ctx.fillStyle = '#7a4f36'; ctx.beginPath(); ctx.arc(p.x + 14, p.y - 12, 8, 0, 7); ctx.fill(); ctx.stroke(); }
+  if (p.hold && p.hold.door.state === 'closed') meter(p.x, p.y - 28, 40, p.hold.t / TUNE.latchHold, '#8fd694');
+}
+function draw() {
+  const dpr = window.devicePixelRatio || 1, w = Math.round(canvas.clientWidth * dpr), h = Math.round(w * H / W);
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  const k = w / W, s = G.shake > 0 && !calmMotion.matches ? 5 : 0;
+  ctx.setTransform(k, 0, 0, k, rand(-s, s) * k, rand(-s, s) * k);
+  drawMap();
+  for (const t of G.treats) { ctx.fillStyle = '#a3522b'; ctx.beginPath(); ctx.arc(t.x, t.y, 6, 0, 7); ctx.fill(); }
+  G.dogs.forEach(drawDog);
+  G.players.forEach(drawPlayer);
+  for (const f of G.floats) {
+    ctx.globalAlpha = clamp(f.t * 2, 0, 1); ctx.font = '700 16px ui-rounded, system-ui, sans-serif';
+    const half = ctx.measureText(f.text).width / 2 + 4, x = clamp(f.x, half, W - half), y = Math.max(14, f.y);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 5; ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#20343a'; ctx.strokeText(f.text, x, y); text(f.text, x, y, 16, f.color);
+    ctx.globalAlpha = 1;
+  }
+}
+
+/* ---------- HUD and menus ---------- */
+const hud = document.getElementById('hud'), overlay = document.getElementById('overlay'), panel = document.getElementById('panel');
+hud.innerHTML = '<div class="card"><div id="clock">3:00</div><div id="score">Score 0</div></div>' + BREEDS.map(b =>
+  `<div class="card"><span class="name">${b.name}</span> <span class="trait">${b.breed}</span>
+   <div class="trait">${b.trait}</div><div class="bar"><i></i></div><div class="status"></div></div>`).join('');
+const clockEl = document.getElementById('clock'), scoreEl = document.getElementById('score');
+const bars = [...hud.querySelectorAll('.bar i')], statuses = [...hud.querySelectorAll('.status')];
+
+function statusOf(d) {
+  if (d.state === 'away') return 'Not here yet';
+  if (d.state === 'home') return 'Went home';
+  if (d.state === 'zoom') return 'ZOOMIES!';
+  if (d.wanted) return 'Owner waiting at front door';
+  if (d.state === 'waiting') return 'Needs a kennel';
+  if (d.need) return d.need === 'food' ? 'Hungry' : 'Wants the yard';
+  if (d.stress >= TUNE.bowAt) return 'Play bow! About to launch';
+  if (d.stress >= TUNE.wiggleAt) return 'Wiggling';
+  if (d.state === 'free' && region(d) === 'hall') return 'Loose in the hallway';
+  return d.calm ? 'Calm for the day' : 'Content';
+}
+function drawHud() {
+  const left = Math.max(0, Math.ceil(TUNE.shiftSeconds - G.t));
+  clockEl.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  scoreEl.textContent = `Score ${G.score}`;
+  G.dogs.forEach((d, i) => {
+    bars[i].style.width = `${d.stress}%`; bars[i].style.background = stressColor(d.stress);
+    statuses[i].textContent = statusOf(d);
+  });
+}
+const startButtons = '<button data-n="1">1 player</button><button data-n="2">2 players</button>';
+function showMenu() {
+  panel.innerHTML = `<h1>Zoomies ER</h1>
+    <p>Three dogs, one shift. Keep them calm until their owners come back.</p>
+    <ul>
+      <li>Leash each dog at the front door, walk it into a kennel, then unleash it.</li>
+      <li>Step out and <b>hold</b> use to close and latch. An unlatched door won't stay shut.</li>
+      <li><b>FOOD:</b> grab a bowl from the bin and use it at the kennel door. <b>PLAY:</b> walk the dog to the yard.</li>
+      <li>A full stress bar means zoomies, and they spread. Throw a treat, then leash the dog while it eats, or have two players corner it.</li>
+      <li>Zoomies burned off in the yard leave that dog calm for the day.</li>
+      <li><b>HOME:</b> bring the dog back to the front door.</li>
+    </ul>${startButtons}`;
+  overlay.hidden = false;
+}
+function endGame() {
+  mode = 'over';
+  const missed = G.dogs.filter(d => d.state !== 'home').length, s = G.stats;
+  G.score -= missed * 50;
+  panel.innerHTML = `<h1>${missed ? 'Shift over' : 'Everyone went home'}</h1>
+    <p>Final score: <b>${G.score}</b>${missed ? ` (${missed} not picked up, -${missed * 50})` : ''}</p>
+    <ul><li>Dogs sent home: ${s.home} of 3</li><li>Escapes: ${s.escapes}</li><li>Zoomies: ${s.zoomies}</li>
+    <li>Most dogs zooming at once: ${s.bestChain}</li><li>Caught mid-zoom: ${s.caught}</li>
+    <li>Burned off in the yard: ${s.yardBurns}</li></ul>${startButtons}`;
+  overlay.hidden = false;
+}
+function togglePause(force) {
+  if (mode === 'play') {
+    mode = 'paused'; releaseAll();
+    panel.innerHTML = '<h1>Paused</h1><p>Press P to carry on.</p><button data-resume>Resume</button>';
+    overlay.hidden = false;
+  } else if (mode === 'paused' && !force) { mode = 'play'; overlay.hidden = true; }
+}
+panel.addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  b.blur();
+  if (b.dataset.n) newGame(+b.dataset.n); else togglePause();
+});
+
+/* ---------- Input ---------- */
+const KEYS = [
+  { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', use: 'KeyE', leash: 'KeyQ', treat: 'KeyF' },
+  { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', use: 'Period', leash: 'Comma', treat: 'Slash' },
+];
+const held = new Set();
+function readMoves() {
+  G.players.forEach((p, i) => {
+    const k = KEYS[i];
+    p.dx = held.has(k.right) - held.has(k.left); p.dy = held.has(k.down) - held.has(k.up);
+  });
+}
+function releaseAll() { held.clear(); if (G) for (const p of G.players) { p.hold = null; p.dx = p.dy = 0; } }
+addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.code === 'KeyP' && !e.repeat) return togglePause();
+  if (mode !== 'play') return;
+  KEYS.slice(0, playerCount).forEach((k, i) => {
+    if (!Object.values(k).includes(e.code)) return;
+    e.preventDefault();
+    if (e.repeat) return;
+    held.add(e.code);
+    const p = G.players[i];
+    if (e.code === k.use) pressUse(p);
+    if (e.code === k.leash) pressLeash(p);
+    if (e.code === k.treat) pressTreat(p);
+  });
+});
+addEventListener('keyup', e => {
+  held.delete(e.code);
+  if (mode === 'play') KEYS.slice(0, playerCount).forEach((k, i) => { if (e.code === k.use) releaseUse(G.players[i]); });
+});
+addEventListener('blur', () => togglePause(true));
+
+/* ---------- Main loop: fixed 60 Hz steps ---------- */
+const STEP = 1 / 60;
+let last = performance.now(), acc = 0;
+function frame(now) {
+  acc = Math.min(acc + (now - last) / 1000, 0.1); last = now;
+  while (acc >= STEP) { acc -= STEP; if (mode === 'play') { readMoves(); update(STEP); } }
+  draw(); drawHud();
+  requestAnimationFrame(frame);
+}
+newGame(1); mode = 'menu'; showMenu();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

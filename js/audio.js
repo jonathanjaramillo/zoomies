@@ -1,0 +1,156 @@
+'use strict';
+// All clips are embedded, so opening index.html directly works without a server.
+const gameSound = (() => {
+  const controls = document.querySelector('#soundControls');
+  const sliders = [...controls.querySelectorAll('input')];
+  const tracks = {}, buses = {}, loops = new Map(), last = new Map();
+  let context, music, previous, state, lastScore, lastCall;
+  let dogs, players, doors;
+  const muted = () => document.hidden || mode === 'paused';
+  function volume() {
+    for (const input of sliders) {
+      input.nextElementSibling.value = input.value + '%';
+      const gain = buses[input.name]?.gain;
+      if (gain) gain.setTargetAtTime(muted() ? 0 : (+input.value / 100)**1.5, context.currentTime, .025);
+    }
+  }
+  for (const input of sliders) {
+    const key = 'zoomies-volume-' + input.name;
+    try { input.value = localStorage.getItem(key) ?? input.value; } catch {}
+    input.oninput = () => {
+      try { localStorage.setItem(key,input.value); } catch {}
+      volume();
+    };
+    input.onchange = () => { if (input.name === 'fx') effect('ding',.5); };
+  }
+  volume();
+  document.addEventListener('visibilitychange',volume);
+  document.addEventListener('pointerdown',e => {
+    if (!controls.contains(e.target)) controls.open = false;
+  });
+  document.addEventListener('keydown',e => {
+    if (e.key === 'Escape') { controls.open = false; controls.querySelector('summary').focus(); }
+  });
+  // Browser audio must start inside a user gesture.
+  function unlock() {
+    if (!window.AudioContext) return;
+    if (!context) {
+      context = new AudioContext();
+      for (const key of ['music','fx']) {
+        buses[key] = context.createGain();
+        buses[key].gain.value = 0;
+        buses[key].connect(context.destination);
+      }
+      volume();
+      for (const [name,data] of Object.entries(gameClips)) {
+        const bytes = Uint8Array.from(atob(data), c => c.charCodeAt(0));
+        context.decodeAudioData(bytes.buffer).then(buffer => tracks[name] = buffer)
+          .catch(() => console.warn('Could not decode',name));
+      }
+    }
+    if (context.state === 'suspended') context.resume().catch(()=>{});
+  }
+  for (const event of ['pointerdown','keydown','click']) addEventListener(event,unlock,{capture:true});
+
+  function play(name,bus,level,loop=false,rate=1) {
+    const source = context.createBufferSource(), gain = context.createGain();
+    source.buffer = tracks[name];
+    source.loop = loop;
+    source.playbackRate.value = rate;
+    gain.gain.value = level;
+    source.connect(gain).connect(buses[bus]);
+    source.start();
+    return {name,source,stop() {
+      gain.gain.setTargetAtTime(0,context.currentTime,.03);
+      source.stop(context.currentTime+.15);
+    }};
+  }
+  function effect(name,level=.5,rate=1,delay=.18) {
+    if (!tracks[name] || muted() || context.currentTime - (last.get(name) ?? -10) < delay) return;
+    last.set(name,context.currentTime);
+    play(name,'fx',level,false,rate);
+  }
+  function loop(name,on,level) {
+    if (on && tracks[name] && !loops.has(name)) loops.set(name,play(name,'fx',level,true));
+    if (!on && loops.has(name)) { loops.get(name).stop(); loops.delete(name); }
+  }
+  function tick() {
+    controls.hidden = mode === 'play';
+    if (!context) return;
+    if (mode !== previous) {
+      previous = mode;
+      volume();
+      if (mode === 'play') controls.open = false;
+    }
+    if (mode === 'paused') return;
+    const song = mode === 'over' ? 'win' : mode === 'play' ? 'score' : 'theme';
+    if (music?.name !== song && tracks[song]) {
+      music?.stop();
+      music = play(song,'music',.82,song !== 'win');
+    }
+    if (state !== G) {
+      state = G;
+      dogs = G.dogs.map(()=>({}));
+      players = G.players.map(()=>({}));
+      doors = DOORS.map(d=>d.state);
+      lastScore = 0; lastCall = null;
+      last.clear();
+    }
+    if (mode !== 'play') {
+      for (const name of loops.keys()) loop(name,false);
+      return;
+    }
+    const rush = G.seconds-G.t <= 30;
+    if (music?.name === 'score') {
+      const rate = music.source.playbackRate;
+      const target = rush ? 1.22 : G.dogs.some(d=>d.state==='zoom') ? 1.1 : 1;
+      if (music.target !== target) {
+        rate.setTargetAtTime(target,context.currentTime,.45);
+        music.target = target;
+      }
+    }
+    if (G.call && G.call !== lastCall) effect('ding',.36);
+    lastCall = G.call;
+    if (G.score > lastScore) effect('reward',.49);
+    lastScore = G.score;
+    DOORS.forEach((d,i) => {
+      if (d.state !== doors[i]) effect(d.state==='latched'?'latch':d.state==='open'?'open':'close');
+      doors[i] = d.state;
+    });
+    G.players.forEach((p,i) => {
+      const old = players[i];
+      if (p.dog !== old.dog && (p.dog || old.dog)) effect('clip',.3);
+      if (p.treatCd > (old.cd || 0)) effect('toss');
+      if (p.stun > (old.stun || 0)) effect('bonk',.65);
+      Object.assign(old,{dog:p.dog,cd:p.treatCd,stun:p.stun});
+    });
+    let walking = false, running = false;
+    G.dogs.forEach((d,i) => {
+      const old = dogs[i];
+      if (present(d)) {
+        if ((d.state==='waiting' && old.state!=='waiting') || d.barkIn > old.bark)
+          effect(d.id,.32,d.look===d.id?1:1.1,1);
+        if (d.eat > (old.eat || 0)) effect('crunch',.46);
+        if (d.state==='zoom' && old.state!=='zoom') effect('skid',.38);
+        if (d.stress>=TUNE.bowAt && old.stress<TUNE.bowAt) effect('alert',.28,.92,1);
+        if (d.stress>=TUNE.wiggleAt && d.stress<TUNE.bowAt && old.stress<TUNE.wiggleAt)
+          effect('whine',.48,{husky:.82,beagle:.95,corgi:.89,poodle:1.1,terrier:1.24}[d.id],2);
+        if (d.state!=='station' && Math.hypot(d.x-old.x,d.y-old.y)>.35) {
+          walking = true;
+          running ||= d.state==='zoom';
+          old.until = G.t+.11;
+        }
+        walking ||= old.until > G.t;
+      }
+      Object.assign(old,{x:d.x,y:d.y,state:d.state,stress:d.stress,bark:d.barkIn,eat:d.eat});
+    });
+    loop('paws',walking,.16);
+    if (walking && loops.has('paws')) loops.get('paws').source.playbackRate.value = running ? 1.55 : 1;
+    for (const key of ['bath','trim','dry']) {
+      const busy = G.dogs.some(d=>d.station?.kind===STEPS[key].at && nextStep(d)===key &&
+        (key==='dry' || G.players.some(p=>p.work===d.station)));
+      loop(key==='bath'?'wash':key==='dry'?'dryer':'trim',busy,key === 'dry' ? .11 : .23);
+    }
+  }
+  return {tick};
+})();

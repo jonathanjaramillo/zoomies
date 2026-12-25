@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zoomies ER: boarding prototype</title>
+<style>
+  :root { --ink: #3d2717; --paper: #fffaf0; --blue: #3f6d9e; --blue-dark: #2b4c72; --wood: #a8713f; --wood-dark: #6f4727; --yellow: #ffce5c; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; overflow: hidden; }
+  body { background: #93a96b; color: var(--ink); font: 15px/1.35 ui-rounded, "SF Pro Rounded", system-ui, sans-serif; }
+  #stage { position: fixed; inset: 0; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #labels, #hud, #keys { pointer-events: none; }
+  #hud { position: absolute; inset: 0; }
+  #tickets { display: flex; gap: 12px; padding: 0 12px; }
+  .ticket { width: 184px; min-width: 0; }
+  .who { display: flex; align-items: center; gap: 7px; background: var(--paper); border: 2px solid var(--ink); border-top: 0; padding: 2px 8px 2px 4px; }
+  .who > div { min-width: 0; }
+  .who img { width: 52px; height: 52px; flex: none; }
+  .name { font-size: 17px; font-weight: 900; line-height: 1.1; }
+  .trait { font-size: 12px; line-height: 1.15; color: #6b533c; }
+  .bar { height: 15px; background: #66788c; border: 2px solid var(--ink); border-top: 0; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; }
+  .tab { display: flex; align-items: center; gap: 6px; margin: -2px 9px 0; background: #cfe4f3; border: 2px solid var(--ink);
+         border-radius: 0 0 9px 9px; padding: 3px 8px; font-size: 13px; font-weight: 800; }
+  .icon { flex: none; height: 22px; }
+  .status { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ticket.wanted .tab { background: var(--yellow); }
+  .ticket.alarm .tab { background: #ffc9bd; }
+  .ticket.idle { opacity: .75; }
+  #banners { position: absolute; top: 12px; right: 0; display: grid; justify-items: end; gap: 7px; }
+  .banner { background: var(--blue); color: #fff; font-weight: 900; font-size: 24px; line-height: 1; padding: 10px 18px 10px 34px;
+            font-variant-numeric: tabular-nums; text-transform: uppercase; border-block: 3px solid var(--blue-dark);
+            clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 14px 50%); }
+  #clock.late { background: #c2413a; border-color: #8c2824; }
+  #faces { position: absolute; left: 12px; bottom: 10px; display: flex; gap: 10px; }
+  .face { position: relative; }
+  .face[hidden] { display: none; }
+  .face img { display: block; width: 62px; height: 62px; border-radius: 50%; border: 4px solid; box-shadow: 0 0 0 2px var(--ink); }
+  .face b { position: absolute; left: -4px; bottom: -4px; background: var(--ink); color: #fff; font-size: 13px; line-height: 1; border-radius: 7px; padding: 3px 6px; }
+  .p1 img { border-color: #3d8fe0; } .p2 img { border-color: #58b947; }
+  #keys { position: absolute; right: 12px; bottom: 9px; display: flex; white-space: nowrap; background: var(--paper);
+          border: 2px solid var(--ink); border-radius: 10px; padding: 5px 13px; gap: 2px 18px; font-size: 13px; font-weight: 600; }
+  kbd { font: inherit; font-weight: 800; color: #fff; background: var(--blue); border-radius: 5px; padding: 0 5px; }
+  .in-menu #hud, .in-menu #keys { visibility: hidden; }
+  #overlay { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; overflow: auto; }
+  #overlay[hidden] { display: none; }
+  .in-menu #overlay { justify-items: start; padding-left: max(16px, 5vw); }
+  #panel { width: min(100%, 500px); background: var(--paper); border: 9px solid var(--wood); border-radius: 16px;
+           outline: 3px solid var(--wood-dark); padding: 14px 22px 20px; box-shadow: 0 10px 0 rgba(61, 39, 23, .35); }
+  h1 { margin: 0 0 6px; font-size: 38px; line-height: 1.05; font-weight: 900; color: var(--blue-dark); }
+  #panel p { margin: 6px 0; }
+  #panel ul { margin: 8px 0; padding-left: 20px; }
+  #panel li { margin: 4px 0; }
+  button { font: inherit; font-size: 17px; font-weight: 800; border: 0; border-radius: 10px; padding: 11px 20px; margin: 10px 8px 0 0;
+           background: var(--blue); color: #fff; box-shadow: 0 4px 0 var(--blue-dark); cursor: pointer; }
+  button:hover { background: #4b7db2; }
+  button:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--blue-dark); }
+  button:focus-visible { outline: 3px solid var(--yellow); outline-offset: 3px; }
+  @media (max-width: 1160px) { #keys { display: none; } }
+  @media (max-width: 860px) { .ticket { width: 160px; } .trait { display: none; } .banner { font-size: 18px; padding: 8px 12px 8px 26px; } }
+  @media (max-width: 680px) { .ticket { flex: 1; } .who img { width: 36px; height: 36px; } #banners { top: auto; bottom: 10px; } }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="c" aria-label="Boarding facility game board"></canvas>
+  <canvas id="labels" aria-hidden="true"></canvas>
+  <div id="hud"></div>
+  <div id="keys">
+    <span>P1 <kbd>WASD</kbd> move <kbd>E</kbd> use, hold to latch <kbd>Q</kbd> leash <kbd>F</kbd> treat</span>
+    <span>P2 <kbd>Arrows</kbd> move <kbd>,</kbd> leash <kbd>.</kbd> use, hold to latch <kbd>/</kbd> treat</span>
+    <span><kbd>P</kbd> pause</span>
+  </div>
+  <div id="overlay"><div id="panel"><h1>Zoomies ER</h1><p>This game needs 3D graphics (WebGL). If this message stays, turn on hardware acceleration in your browser or try another one.</p></div></div>
+</div>
+<script src="../vendor/three.min.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/render3d.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>

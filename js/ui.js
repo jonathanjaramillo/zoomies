@@ -1,0 +1,210 @@
+'use strict';
+
+/* ---------- HUD and menus ---------- */
+const hud = document.getElementById('hud'), overlay = document.getElementById('overlay'), panel = document.getElementById('panel');
+hud.innerHTML = '<div id="tickets"></div><div id="score" class="badge"></div><div id="clock" class="badge"></div>';
+const clockEl = document.getElementById('clock'), scoreEl = document.getElementById('score'), ticketsEl = document.getElementById('tickets');
+let ticketsFor = null, tickets = [], bars = [], statuses = [], chips = [];
+function buildTickets() {
+  ticketsFor = G;
+  ticketsEl.className = G.dogs.length > 4 ? 'many' : '';
+  ticketsEl.innerHTML = G.dogs.map(d => `<div class="ticket" data-dog="${d.id}"><div class="who"><b class="name">${d.name}</b> <span class="trait">${d.breed}</span></div>` +
+    (d.plan.length ? `<div class="steps">${d.plan.map(k => `<span>${STEPS[k].label}</span>`).join('')}</div>` : `<div class="trait">${d.trait}</div>`) +
+    '<div class="bar"><i></i></div><div class="status"></div><div class="priority"></div></div>').join('');
+  tickets = [...ticketsEl.children];
+  bars = tickets.map(t => t.querySelector('.bar i')); statuses = tickets.map(t => t.querySelector('.status')); chips = tickets.map(t => [...t.querySelectorAll('.steps span')]);
+}
+
+function statusOf(d) {
+  if (d.state === 'away') return `Arrives in ${Math.ceil(d.arriveAt-G.t)}s`;
+  if (d.state === 'home') return 'Went home';
+  if (d.state === 'zoom') return 'ZOOMIES!';
+  if (d.wanted) return d.state === 'station' ? 'All done! Owner is here' : 'Owner waiting at front door';
+  const key = nextStep(d);
+  if (d.state === 'station') {
+    if (key === 'med' && d.station.kind === 'exam') return `Needs ${d.med === 'pill' ? '' : 'a '}${ITEMS[d.med]}`;
+    if (key && STEPS[key].at === d.station.kind) return STEPS[key].auto ? (key === 'dry' ? 'Drying...' : 'Scanning...') : d.prog ? 'Hold still...' : 'Ready for you';
+    return key ? `Done here. Next: ${STEPS[key].label}` : 'All done!'; // the owner is on the way
+  }
+  if (d.state === 'waiting') return key ? `Here for: ${STEPS[key].label}` : 'Needs a kennel';
+  if (d.need) return d.need === 'food' ? 'Hungry' : 'Wants the yard';
+  if (d.stress >= TUNE.bowAt) return 'Play bow! About to launch';
+  if (d.stress >= TUNE.wiggleAt) return 'Wiggling';
+  if (d.state === 'free' && region(d) === 'hall') return 'Loose in the hallway';
+  if (key) return d.wet ? 'Dripping wet!' : `Next: ${STEPS[key].label}`;
+  return d.calm ? 'Calm for the day' : 'Content';
+}
+function drawHud() {
+  document.body.classList.toggle('in-menu', mode === 'menu');
+  if (ticketsFor !== G) buildTickets();
+  const left = Math.max(0, Math.ceil(G.seconds - G.t));
+  clockEl.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  clockEl.classList.toggle('late', left <= 30);
+  scoreEl.textContent = `Score ${G.score}`;
+  G.dogs.forEach((d, i) => {
+    bars[i].style.width = `${d.stress}%`; bars[i].style.background = stressColor(d.stress);
+    statuses[i].textContent = statusOf(d);
+    tickets[i].className = `ticket ${d.state === 'zoom' ? 'alarm' : d.wanted && d.state !== 'home' ? 'wanted' : ''} ${d.state === 'away' ? 'idle' : d.state === 'home' ? 'gone' : ''}`;
+    const call = G.call?.dog === d ? G.call : null;
+    const flag = tickets[i].lastElementChild;
+    const message = call ? `★ ${call.label} · ${Math.ceil(call.until-G.t)}s` : '';
+    if (flag.textContent !== message) flag.textContent = message;
+    tickets[i].classList.toggle('called', !!call);
+    chips[i].forEach((c, k) => { c.className = k < d.step ? 'did' : k === d.step ? 'now' : ''; });
+  });
+}
+const startButtons = '<button data-n="1">1 player</button><button data-n="2">2 players</button>';
+
+/* ---------- Progress: best score and stars per level, kept apart for one and two players ---------- */
+const SAVE = 'zoomies-er-progress';
+let progress = { 1: {}, 2: {} };
+try { const p = JSON.parse(localStorage.getItem(SAVE)); if (p && p[1] && p[2]) progress = p; } catch { /* private window: play on without saving */ }
+const best = (n, i) => progress[n][i] || { score: 0, stars: 0 };
+function record(n, i, score, stars) {
+  const b = best(n, i), record = score > b.score;
+  progress[n][i] = { score: Math.max(score, b.score), stars: Math.max(stars, b.stars) };
+  try { localStorage.setItem(SAVE, JSON.stringify(progress)); } catch { /* same */ }
+  return record && b.score > 0;
+}
+// The first level of each wing is always open. The rest need a star on the one before.
+const isOpen = (n, i) => LEVELS[i].open || i === 0 || LEVELS[i].wing !== LEVELS[i - 1].wing || best(n, i - 1).stars > 0;
+const starRow = (n, extra = '') => `<span class="stars ${extra}" role="img" aria-label="${n} of 3 stars">${[0, 1, 2].map(i => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span>`;
+// The menu backdrop: three dogs posing in the closed yard.
+function attract() {
+  newGame(1, 1); mode = 'menu';
+  DOORS[GATE].state = 'closed';
+  G.dogs.forEach((d, i) => Object.assign(d, { state: 'free', x: 754 + i * 46, y: [282, 305, 289][i], stress: 0 }));
+}
+function showMenu() {
+  attract();
+  panel.innerHTML = `<div class="cover">
+    <div class="paws" aria-hidden="true"><svg viewBox="0 0 100 80" width="64" fill="currentColor"><ellipse cx="50" cy="57" rx="28" ry="21"/><ellipse cx="14" cy="33" rx="10" ry="14" transform="rotate(-28 14 33)"/><ellipse cx="36" cy="16" rx="10" ry="14"/><ellipse cx="64" cy="16" rx="10" ry="14"/><ellipse cx="86" cy="33" rx="10" ry="14" transform="rotate(28 86 33)"/></svg></div>
+    <h1>Zoomies <em>ER</em></h1>
+    <p>Board them. Bathe them. Patch them up.<br>Just don't let them get the zoomies!</p>
+    ${startButtons}<button data-guide>How to play</button></div>`;
+  overlay.hidden = false;
+}
+function showLevels(n) {
+  if (mode !== 'menu') attract();
+  playerCount = n;
+  const wings = [...new Set(LEVELS.map(l => l.wing))];
+  panel.innerHTML = `<div class="levels">
+    <div class="levels-top"><h1>Pick a shift</h1><div class="switch" role="group" aria-label="Players">
+      ${[1, 2].map(k => `<button data-n="${k}" aria-pressed="${k === n}">${k} player${k > 1 ? 's' : ''}</button>`).join('')}</div></div>
+    <div class="wings">${wings.map(wing => `<section data-wing="${wing}"><h2>${wing}</h2>${LEVELS.map((l, i) => {
+      if (l.wing !== wing) return '';
+      const open = isOpen(n, i), b = best(n, i), cfg = n === 1 ? l.one : l.two;
+      return `<button class="level" data-level="${i}" ${open ? '' : 'disabled'}><b class="num">${i + 1}</b>
+        <span class="info"><b>${l.name}${l.open ? " ⚡" : ""}</b><small>${open ? `${cfg.dogs.length} dogs${b.score ? ` · best ${b.score}` : ''}` : 'Earn a star above'}</small></span>${open ? starRow(b.stars) : '<span class="lock" aria-hidden="true"></span>'}</button>`;
+    }).join('')}</section>`).join('')}</div>
+    <button class="plain" data-back>Back</button></div>`;
+  overlay.hidden = false;
+}
+const keyFor = (n, k) => { const cap = i => `<kbd>${PROMPT_KEYS[i][k]}</kbd>`; return n === 1 ? cap(0) : `${cap(0)}/${cap(1)}`; };
+function showIntro(n, i) {
+  newGame(n, i); mode = 'ready';
+  const l = LEVELS[i], c = G.cfg, tip = t => t.replace(/\{(\w+)\}/g, (_, k) => keyFor(n, k));
+  panel.innerHTML = `<p class="wing">${l.wing} · Level ${i + 1} · ${n} player${n > 1 ? 's' : ''}</p><h1>${l.name}</h1><p>${l.blurb}</p>
+    <ul>${l.tips.map(t => `<li>${tip(t)}</li>`).join('')}</ul>
+    ${l.callTime ? '<p class="callTip"><b>★ Priority calls</b> · Finish the highlighted task in time for 20 points and −10 stress for every dog outside zoomies. No penalty for skipping.</p>' : ''}
+    <p class="goals">${c.stars.map((g, k) => `<span>${starRow(k + 1)}${g}</span>`).join('')}</p>
+    <button data-start>Start shift</button><button data-levels class="second">Levels</button>`;
+  overlay.hidden = false;
+}
+function guide() {
+  panel.innerHTML = `<h1>How to play</h1>
+    <p><b>P1</b> WASD · Q leash · E use · F treat<br><b>P2</b> Arrows · , leash · . use · / treat</p>
+    <ul>
+      <li><b>Leash</b> a dog to lead it. Press leash again to let go, or to pop it into a tub or onto a table.</li>
+      <li><b>Hold use</b> to latch a gate, scrub, trim or examine. The dryer and x-ray run by themselves.</li>
+      <li><b>Boarding:</b> latch dogs in kennels, bring FOOD, and walk them to the yard to PLAY.</li>
+      <li><b>Grooming and vet:</b> follow the steps on each ticket. Wet dogs and waiting dogs wind up fast.</li>
+      <li>A full stress bar means <b>zoomies</b>, and they spread. Throw a treat, then leash the dog while it eats, or have two players corner it.</li>
+      <li><b>HOME:</b> bring the dog to the front door. Send everyone home early for a time bonus.</li>
+    </ul><button data-back>Back</button>`;
+  overlay.hidden = false;
+}
+function endGame() {
+  mode = 'over'; releaseAll();
+  const { missed, bonus, total, stars } = tally(), s = G.stats, i = levelIndex, n = playerCount;
+  const newBest = record(n, i, total, stars), next = i + 1 < LEVELS.length && isOpen(n, i + 1);
+  const goal = G.cfg.stars[stars], care = G.dogs.some(d => d.plan.length);
+  G.score = total;
+  panel.innerHTML = `<p class="wing">Level ${i + 1} · ${LEVELS[i].name}</p>
+    <h1>${missed ? 'Shift over' : 'Everyone went home'}</h1>${starRow(stars, 'big')}
+    <p>Final score: <b>${total}</b>${newBest ? ' <b class="best">New best!</b>' : ''}${goal ? `<br>${goal - total} more for ${stars + 1} star${stars ? 's' : ''}` : ''}</p>
+    <ul><li>Dogs sent home: ${s.home} of ${G.dogs.length}${missed ? ` (-${missed * 50})` : ''}</li>${bonus ? `<li>Time bonus: +${bonus}</li>` : ''}
+    ${G.level.callTime ? `<li>Priority calls completed: ${s.calls} (+${20*s.calls})</li>` : ''}
+    ${care ? `<li>Grooming and vet steps done: ${s.steps}</li>` : ''}<li>Zoomies: ${s.zoomies}${s.caught ? `, caught ${s.caught}` : ''}${s.yardBurns ? `, burned off in the yard ${s.yardBurns}` : ''}</li><li>Escapes: ${s.escapes}</li></ul>
+    ${next ? `<button data-level="${i + 1}">Next level</button>` : ''}<button data-level="${i}" class="${next ? 'second' : ''}">Play again</button><button data-levels class="second">Levels</button>`;
+  overlay.hidden = false;
+}
+function togglePause(force) {
+  if (mode === 'play') {
+    mode = 'paused'; releaseAll();
+    panel.innerHTML = '<h1>Paused</h1><p>Press P to carry on.</p><button data-resume>Resume</button><button data-level="' + levelIndex + '" class="second">Restart</button><button data-levels class="second">Levels</button>';
+    overlay.hidden = false;
+  } else if (mode === 'paused' && !force) { mode = 'play'; overlay.hidden = true; }
+}
+panel.addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  b.blur();
+  if (b.hasAttribute('data-guide')) return guide();
+  if (b.hasAttribute('data-back')) return showMenu();
+  if (b.dataset.level) return showIntro(playerCount, +b.dataset.level);
+  if (b.hasAttribute('data-levels')) return showLevels(playerCount);
+  if (b.hasAttribute('data-start')) { mode = 'play'; held.clear(); overlay.hidden = true; return; }
+  if (b.dataset.n) showLevels(+b.dataset.n); else togglePause();
+});
+
+/* ---------- Input ---------- */
+const KEYS = [
+  { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', use: 'KeyE', leash: 'KeyQ', treat: 'KeyF' },
+  { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', use: 'Period', leash: 'Comma', treat: 'Slash' },
+];
+const held = new Set();
+function readMoves() {
+  G.players.forEach((p, i) => {
+    const k = KEYS[i];
+    p.dx = held.has(k.right) - held.has(k.left); p.dy = held.has(k.down) - held.has(k.up);
+  });
+}
+function releaseAll() { held.clear(); if (G) for (const p of G.players) { p.hold = null; p.work = null; p.dx = p.dy = 0; } }
+addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.code === 'KeyP' && !e.repeat) return togglePause();
+  if (mode !== 'play') return;
+  KEYS.slice(0, playerCount).forEach((k, i) => {
+    if (!Object.values(k).includes(e.code)) return;
+    e.preventDefault();
+    if (e.repeat) return;
+    held.add(e.code);
+    const p = G.players[i];
+    if (e.code === k.use) pressUse(p);
+    if (e.code === k.leash) pressLeash(p);
+    if (e.code === k.treat) pressTreat(p);
+  });
+});
+addEventListener('keyup', e => {
+  held.delete(e.code);
+  if (mode === 'play') KEYS.slice(0, playerCount).forEach((k, i) => { if (e.code === k.use) releaseUse(G.players[i]); });
+});
+addEventListener('blur', () => togglePause(true));
+
+/* ---------- Main loop: fixed 60 Hz steps ---------- */
+const STEP = 1 / 60;
+let last = performance.now(), acc = 0;
+function frame(now) {
+  requestAnimationFrame(frame); // booked first, so one bad frame can never freeze the game
+  const dt = (now - last) / 1000;
+  acc = Math.min(acc + dt, 0.1); last = now;
+  while (acc >= STEP) {
+    acc -= STEP;
+    if (mode === 'play') { readMoves(); update(STEP); }
+
+  }
+  draw(dt); drawHud(); gameSound.tick();
+}
+showMenu();
+requestAnimationFrame(frame);

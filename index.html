@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zoomies ER</title>
+<style>
+  :root { --ink: #33291f; --paper: #fffaf0; --red: #d2553f; --teal: #2f8f8b; --yellow: #ffc83d; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; overflow: hidden; }
+  body { background: #86bd68; color: var(--ink); font: 15px/1.35 ui-rounded, "SF Pro Rounded", system-ui, sans-serif; }
+  #stage { position: fixed; inset: 0; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #labels, #hud { pointer-events: none; }
+  #hud { position: absolute; inset: 0; }
+  #tickets { display: flex; gap: 10px; padding: 0 12px; }
+  .ticket { width: 208px; min-width: 0; background: var(--paper); border-top: 7px solid var(--teal);
+            border-radius: 0 0 10px 10px; padding: 4px 11px 7px; box-shadow: 0 3px 0 rgba(51, 41, 31, .3); }
+  .ticket.wanted { border-color: var(--yellow); }
+  .ticket.alarm { border-color: #ef4b4b; background: #ffe1d8; }
+  .ticket.idle { opacity: .72; }
+  .name { font-size: 16px; font-weight: 800; }
+  .trait, .status { font-size: 13px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .trait { color: #6b5b49; }
+  .status { font-weight: 700; }
+  .bar { height: 8px; border-radius: 4px; background: #e2d6bf; overflow: hidden; margin: 3px 0; }
+  .bar i { display: block; height: 100%; width: 0; border-radius: 4px; }
+  .badge { position: absolute; bottom: 8px; background: var(--ink); color: #fff; font-weight: 800; font-size: 21px;
+           line-height: 1; padding: 9px 15px; border-radius: 12px; font-variant-numeric: tabular-nums; }
+  #score { left: 12px; } #clock { right: 12px; } #clock.late { background: #c93434; }
+  #keys { position: absolute; left: 50%; transform: translateX(-50%); bottom: 8px; display: flex; white-space: nowrap;
+          background: var(--paper); border-radius: 10px; padding: 6px 14px; gap: 2px 18px; font-size: 13px; font-weight: 600; pointer-events: none; }
+  kbd { font: inherit; font-weight: 800; color: #fff; background: var(--ink); border-radius: 5px; padding: 0 5px; }
+  .in-menu #hud, .in-menu #keys { visibility: hidden; }
+  #overlay { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; overflow: auto; }
+  #overlay[hidden] { display: none; }
+  .in-menu #overlay { justify-items: start; padding-left: max(16px, 5vw); }
+  #panel { width: min(100%, 500px); background: var(--paper); border-radius: 18px; border-top: 12px solid var(--red);
+           padding: 16px 24px 22px; box-shadow: 0 8px 0 rgba(51, 41, 31, .32); }
+  h1 { margin: 0 0 6px; font-size: 38px; line-height: 1.05; font-weight: 900; }
+  #panel p { margin: 6px 0; }
+  #panel ul { margin: 8px 0; padding-left: 20px; }
+  #panel li { margin: 4px 0; }
+  button { font: inherit; font-size: 17px; font-weight: 800; border: 0; border-radius: 12px; padding: 11px 20px; margin: 10px 8px 0 0;
+           background: var(--yellow); color: var(--ink); box-shadow: 0 4px 0 #c98f12; cursor: pointer; }
+  button:hover { background: #ffd566; }
+  button:active { transform: translateY(3px); box-shadow: 0 1px 0 #c98f12; }
+  button:focus-visible { outline: 3px solid var(--teal); outline-offset: 3px; }
+  @media (max-width: 1160px) { #keys { display: none; } }
+  @media (max-width: 680px) { .ticket .trait { display: none; } .ticket { flex: 1; } }
+</style><link rel="stylesheet" href="clinic.css">
+</head>
+<body>
+<details id="soundControls">
+  <summary>Sound</summary>
+  <label>Music <input name="music" type="range" value="38"><output></output></label>
+  <label>Effects <input name="fx" type="range" value="66"><output></output></label>
+  <small>Set either slider to 0 to mute.</small>
+</details>
+<div id="stage">
+  <canvas id="c" aria-label="Boarding facility game board"></canvas>
+  <canvas id="labels" aria-hidden="true"></canvas>
+  <div id="hud"></div>
+  <div id="keys">
+    <span>P1 <kbd>WASD</kbd> move <kbd>E</kbd> use, hold to latch <kbd>Q</kbd> leash <kbd>F</kbd> treat</span>
+    <span>P2 <kbd>Arrows</kbd> move <kbd>,</kbd> leash <kbd>.</kbd> use, hold to latch <kbd>/</kbd> treat</span>
+    <span><kbd>P</kbd> pause</span>
+  </div>
+  <div id="overlay"><div id="panel"><h1>Zoomies ER</h1><p>This game needs 3D graphics (WebGL). If this message stays, turn on hardware acceleration in your browser or try another one.</p></div></div>
+</div>
+<script src="vendor/three.min.js"></script>
+<script src="js/levels.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/render3d.js"></script>
+<script src="js/stations.js"></script>
+<script src="js/audio-data.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>
