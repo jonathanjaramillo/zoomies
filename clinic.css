@@ -173,3 +173,6 @@ button.mini { margin:6px 0 0; padding:5px 10px; font-size:13px; border-width:2px
 [data-dog=syrian] .name:before { background:#e8a04f }
 [data-dog=dwarf] .name:before { background:#8f8a84 }
 [data-dog=teddy] .name:before { background:#b9774a }
+[data-dog=slider] .name:before { background:#6f9c56 }
+[data-dog=box] .name:before { background:#c98a35 }
+[data-dog=tortoise] .name:before { background:#a9915f }

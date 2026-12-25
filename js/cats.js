@@ -19,7 +19,7 @@ const CAT = {
   treatCalm: 25, eat: 2.8,
 };
 const onShelf = d => d.perch != null;
-const armsFull = p => !!p.dog?.cat;
+const armsFull = p => !!(p.dog?.cat || p.dog?.shell); // a cat or a turtle takes both hands
 
 function freeShelf(d) {
   return SHELVES.filter(s => !G.dogs.some(o => o.perch === s.i) && reachable(region(d), s.room))
@@ -41,7 +41,9 @@ function startle(d, from, stress) {
 }
 // Out of someone's arms in a hurry.
 function dropCat(p) {
-  const d = p.dog; p.dog = null;
+  const d = p.dog;
+  if (d.shell) { setTurtleDown(p); return tuckIn(d); }
+  p.dog = null;
   flee(d, p);
 }
 // A cat's version of the zoomies.
@@ -156,7 +158,7 @@ function updateCat(d, dt) {
 function petToChase(d) {
   let best = null, bd = CAT.chaseRange;
   for (const c of G.dogs) {
-    if (isDog(c) || c.state !== 'free' || onShelf(c) || inTank(c) || !reachable(region(d), region(c))) continue;
+    if (isDog(c) || c.shell || c.state !== 'free' || onShelf(c) || inTank(c) || !reachable(region(d), region(c))) continue;
     const k = dist(c, d);
     if (k < bd) { bd = k; best = c; }
   }

@@ -127,7 +127,7 @@ function newGame(n, index = levelIndex, fromNet = false, rosterSeed = Math.floor
     call: null, nextCall: 4, counters: (LAYOUT.islands || []).map(x => ({x,y:300})),
     passThrough: LAYOUT.passThrough ? { x: LAYOUT.passThrough.x, y: LAYOUT.passThrough.y, item: null } : null,
     mailman: level.mailman ? { active: false, x: -72, y: -40, nextAt: 20, rang: false } : null,
-    stats: { calls: 0, escapes: 0, zoomies: 0, caught: 0, yardBurns: 0, bestChain: 0, home: 0, steps: 0, slips: 0, mopped: 0, triage: 0, hisses: 0, dashes: 0, scooped: 0 },
+    stats: { calls: 0, escapes: 0, zoomies: 0, caught: 0, yardBurns: 0, bestChain: 0, home: 0, steps: 0, slips: 0, mopped: 0, triage: 0, hisses: 0, dashes: 0, scooped: 0, hides: 0 },
     lids: TANKS.map(() => false),
     players: Array.from({ length: n }, (_, i) => {
       const av = i === 0 ? chosenAvatar : (typeof netCoop !== 'undefined' && netCoop.remoteAvatar != null ? netCoop.remoteAvatar : (chosenAvatar === 1 ? 0 : 1));
@@ -143,7 +143,7 @@ function newGame(n, index = levelIndex, fromNet = false, rosterSeed = Math.floor
         stress: c.urgent ? 42 : 20, need: null, needIn: rand(7, 12), wanted: false, pickupAt: c.plan.length ? Infinity : pickups.pop(),
         settle: 0, playT: 0, goal: null, goalT: 0, pickCd: 6, barkIn: 2, zoomT: 0, yardT: 0, eat: 0, calm: false, bumpCd: 0,
         perch: null, perchT: 0, flee: 0, leap: null, spook: 0,
-        tank: null, climb: 0, dash: 0, pause: 0, blockCd: 0,
+        tank: null, climb: 0, dash: 0, pause: 0, blockCd: 0, hide: 0,
         phase: rand(0, 6) };
     }),
   };
@@ -154,7 +154,7 @@ function newGame(n, index = levelIndex, fromNet = false, rosterSeed = Math.floor
   overlay.hidden = true;
   if (!fromNet && typeof netCoop !== 'undefined') netCoop.onNewGame();
 }
-const isDog = d => !d.cat && !d.ham;
+const isDog = d => !d.cat && !d.ham && !d.shell;
 const present = d => d.state !== 'away' && d.state !== 'home';
 const nextStep = d => d.plan[d.step]; // undefined when there is nothing left to do
 
@@ -272,6 +272,11 @@ function putCone(p, d) {
 function useStation(p) {
   const q = nearestStation(p), d = q && q.dog, key = d && nextStep(d);
   if (!key || STEPS[key].at !== q.kind) return false;
+  if (hiding(d)) {
+    if (!STEPS[key].auto) d.hide = Math.min(SHELL.hideMax, d.hide + SHELL.poke);
+    say(q.x, q.y, 'Hiding! Do not rush it');
+    return true;
+  }
   if (key === 'med') {
     if (!d.med) d.med = ['pill', 'shot', 'wrap'][Math.floor(Math.random() * 3)];
     if (p.item === d.med) { p.item = null; finishStep(d); }
@@ -356,6 +361,7 @@ function pressLeash(p) {
       else return seat(p, spot);
     }
     if (p.dog.cat) return setCatDown(p);
+    if (p.dog.shell) return setTurtleDown(p);
     if (p.dog.ham) { const t = nearestTank(p); return t ? intoTank(p, t) : setHamDown(p); }
     const d = p.dog; p.dog = null; d.state = 'free'; d.settle = TUNE.settle; d.goal = null; return;
   }
@@ -366,7 +372,7 @@ function pressLeash(p) {
     if (k < bd && (region(p) === region(d) || k < 30)) { bd = k; best = d; }
   }
   if (spot && spot.dog && (!best || stationGap(p, spot) < bd)) {
-    if (spot.dog.cat && p.item) return say(p.x, p.y - 20, 'Hands full!');
+    if ((spot.dog.cat || spot.dog.shell) && p.item) return say(p.x, p.y - 20, 'Hands full!');
     best = spot.dog; unseat(best); best.x = p.x; best.y = p.y;
   }
   if (!best) {
@@ -377,6 +383,7 @@ function pressLeash(p) {
   }
   if (best.cat) return pickUpCat(p, best);
   if (best.ham) return scoop(p, best);
+  if (best.shell) return pickUpTurtle(p, best);
   if (best.state === 'zoom') {
     const cornered = G.players.some(q => q !== p && dist(q, best) < 90);
     if (best.eat <= 0 && !cornered) return say(best.x, best.y - 20, 'Too fast! Use a treat');
@@ -392,6 +399,7 @@ function pressTreat(p) {
     p.dog.resist = 0;
     return say(p.x, p.y, 'Good dog!');
   }
+  if (p.dog?.shell) return calmTurtle(p.dog);
   if (armsFull(p)) {
     p.dog.stress = Math.max(0, p.dog.stress - CAT.treatCalm);
     return say(p.x, p.y - 40, 'Purrr...', '#c8f7a6');
@@ -428,6 +436,7 @@ function pointIn(r) {
 function launch(d) {
   if (d.cat) return hissy(d);
   if (d.ham) return scamper(d);
+  if (d.shell) return tuckIn(d);
   d.resist = d.outside = d.dig = 0;
   if (d.station) unseat(d);
   for (const p of G.players) if (p.dog === d) p.dog = null;
@@ -444,6 +453,7 @@ function updateStress(d, dt) {
   let rate = 0;
   if (onShelf(d)) rate = CAT.perchRest;
   else if (inTank(d)) rate = d.need ? TUNE.stressNeed : G.lids[d.tank] ? HAM.tankRest : -0.5;
+  else if (d.station?.kind === 'lamp') rate = SHELL.bask;
   else if (d.state === 'station') {
     const step = STEPS[nextStep(d)], helped = G.players.some(p => p.work === d.station);
     if (step && step.auto && step.at === d.station.kind) rate = TUNE.machineRun;
@@ -461,6 +471,7 @@ function updateStress(d, dt) {
   }
   if (d.cat) rate += catStress(d);
   else if (d.ham) rate += hamStress(d);
+  else if (d.shell) rate += turtleStress(d);
   else if (d.state !== 'station' && hamNear(d)) rate += HAM.excite;
   if (G.events.thunder > G.t) rate += r === GATE ? 12 : 4;
   if (rate > 0) rate *= TUNE.stressGain * (G.perks.calm ? 0.82 : 1) * d.excite * (d.calm ? 0.35 : 1) * G.cfg.stress;
@@ -611,6 +622,7 @@ function updateDog(d, dt) {
   }
   if (d.cat) return updateCat(d, dt);
   if (d.ham) return updateHam(d, dt);
+  if (d.shell) return updateTurtle(d, dt);
   if (G.level.rain && region(d) === GATE && !d.wet) soak(d);
   updateMischief(d, dt);
   if (d.id === 'beagle' && !d.coned && (d.need || d.stress > 50 || d.state === 'zoom') && (d.barkIn -= dt) <= 0) {
@@ -655,7 +667,7 @@ function slip(p, word) {
   if (armsFull(p)) dropCat(p);
 }
 function updatePlayer(p, dt) {
-  if (p.dog?.ham) p.run = false; // careful, it is tiny
+  if (p.dog?.ham || p.dog?.shell) p.run = false; // careful, one is tiny and the other heavy
   const boost = (G.counters.length && p.x >= 95 && p.x <= 590 && Math.abs(p.y-fastLane()) <= 21 ? 1.4 : 1) * (p.run ? TUNE.runBoost : 1);
   p.safe = Math.max(0, p.safe - dt); p.stun = Math.max(0, p.stun - dt); p.treatCd = Math.max(0, p.treatCd - dt);
   if (p.stun > 0) {
@@ -669,7 +681,7 @@ function updatePlayer(p, dt) {
         p.dog.nextStop = G.t + 22;
         say(p.dog.x, p.dog.y, 'Stubborn! Treat or wait');
       }
-      const heavy = p.dog?.resist > 0 ? 0 : p.dog && p.dog.id === 'dane' ? TUNE.daneLeashSlow : 1;
+      const heavy = p.dog?.resist > 0 ? 0 : p.dog && p.dog.id === 'dane' ? TUNE.daneLeashSlow : p.dog?.shell ? p.dog.carried : 1;
       const wet = p.item !== 'mop' && G.puddles.some(q => dist(p, q) < q.r + 4) ? TUNE.puddleSlow : 1;
       const speed = TUNE.playerSpeed * boost * heavy * wet;
       p.x += p.face.x * speed * dt; p.y += p.face.y * speed * dt;

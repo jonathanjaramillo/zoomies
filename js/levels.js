@@ -55,6 +55,10 @@ const BREEDS = {
   syrian:  { breed: 'Syrian',  names: ['Peanut', 'Toffee'],     trait: 'Climbs out quickly',   excite: 1, ham: true },
   dwarf:   { breed: 'Dwarf',   names: ['Button', 'Dot'],        trait: 'Tiny and very quick',  excite: 1.1, ham: true },
   teddy:   { breed: 'Teddy',   names: ['Gizmo', 'Noodle'],      trait: 'Easygoing',            excite: 0.7, ham: true },
+  // Turtles. pace is how fast they walk, carried is your speed holding one, nerve is how easily they hide. Rules in turtles.js.
+  slider:   { breed: 'Slider',     names: ['Zippy', 'Kiwi'],    trait: 'Fast, for a turtle', excite: 1, shell: true, pace: 1.4, carried: 0.65, nerve: 1 },
+  box:      { breed: 'Box turtle', names: ['Acorn', 'Clover'],  trait: 'Very shy',           excite: 1, shell: true, pace: 1, carried: 0.65, nerve: 1.6 },
+  tortoise: { breed: 'Tortoise',   names: ['Rocky', 'Gus'],   trait: 'Heavy and unbothered', excite: 0.8, shell: true, pace: 0.8, carried: 0.48, nerve: 0.6 },
 };
 
 /* ---------- Grooming and vet steps ----------
@@ -66,6 +70,7 @@ const STEPS = {
   trim: { at: 'trim',  label: 'Trim',    verb: 'trim',    hand: 3.2, points: 35, done: 'Looking sharp' },
   exam: { at: 'exam',  label: 'Checkup', verb: 'examine', hand: 2.6, points: 25, done: 'Checked' },
   xray: { at: 'xray',  label: 'X-ray',   auto: 5,         points: 25, done: 'X-ray clear' },
+  heat: { at: 'lamp',  label: 'Heat lamp', auto: 14,      points: 35, done: 'Toasty warm' },
   med:  { at: 'exam',  label: 'Medicine', points: 45, done: 'All better' },
   cone: { at: 'exam',  label: 'Cone',     points: 40, done: 'Coned!' },
 };
@@ -214,5 +219,21 @@ LEVELS.push({ wing: 'Exotics', name: 'Pocket pets', layout: 'burrow', open: true
   two: { seconds: 180, stress: 1.15, work: 1, dogs: [
     care('teddy', 0, 'exam med'), board('syrian', 5), board('terrier', 16), board('dwarf', 28), care('syrian', 44, 'exam med', 1),
     care('corgi', 64, 'exam med')], pickups: [116, 128, 140], stars: [700, 1175, 1550] } });
+LAYOUTS.terrarium = {
+  sign: 'SHELL STATION', awning: '#7a4fa3', binX: 310,
+  rooms: [{ x: 0, w: 310, top: true, kind: 'exam' }, { x: 310, w: 310, top: true, kind: 'warm' },
+    { x: 0, w: 205, top: false, kind: 'pharmacy' }, kennel(205, false), kennel(410, false)],
+  stations: [['exam', 88], ['exam', 218], ['lamp', 390], ['lamp', 540]], supplies: LAYOUTS.vet.supplies,
+};
+LEVELS.push({ wing: 'Exotics', name: 'Slow and steady', layout: 'terrarium', open: true, blurb: 'Nobody here is in a hurry. Except you.',
+  tips: ['Press {leash} to <b>carry</b> a turtle. It is slow and fills your hands. Or throw a treat with {treat} and it <b>walks there by itself</b>.',
+    'The <b>heat lamp</b> is slow but needs nobody. Start it early and use the time.',
+    '<b>Running</b> past a turtle, or a dog nearby, makes it <b>hide</b>, and work on it stops. Wait beside it or give a treat.'],
+  one: { seconds: 205, stress: 1, work: 1.15, dogs: [
+    care('slider', 0, 'heat'), care('box', 10, 'exam med'), board('corgi', 32), care('tortoise', 52, 'heat exam'), care('slider', 82, 'heat exam med', 1)],
+    pickups: [140], stars: [550, 950, 1250] },
+  two: { seconds: 190, stress: 1.15, work: 1, dogs: [
+    care('slider', 0, 'heat'), care('box', 4, 'exam med'), board('corgi', 16), care('tortoise', 28, 'heat exam'), care('box', 46, 'heat exam med', 1),
+    care('beagle', 62, 'exam med'), care('slider', 78, 'heat exam', 1)], pickups: [132], stars: [775, 1275, 1700] } });
 // Seconds allowed for an optional call. Keep the first shift of each wing quiet.
 for (const [i, seconds] of [[1,21],[2,16],[4,21],[5,17],[7,20],[8,16],[9,14]]) LEVELS[i].callTime = seconds;

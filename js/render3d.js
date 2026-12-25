@@ -121,7 +121,7 @@ function buildClinic() {
     let number = 0;
     for (const q of ROOMS) {
       const { x, y, w, kind } = q, cols = Math.round(w / 41), step = w / cols;
-      const tone = kind === 'kennel' ? (Math.round(x / 205) + !q.top) % 3 : { wash: 0, salon: 1, exam: 2, surgery: 1, xray: 0, pharmacy: 1, tanks: 0 }[kind];
+      const tone = kind === 'kennel' ? (Math.round(x / 205) + !q.top) % 3 : { wash: 0, salon: 1, exam: 2, surgery: 1, xray: 0, pharmacy: 1, tanks: 0, warm: 1 }[kind];
       c.fillStyle = theme.rooms[tone]; c.fillRect(x, y, w, 185);
       if (theme.roomTile) theme.roomTile(c, x, y, w); else {
       c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 1.5; c.beginPath();
@@ -683,6 +683,7 @@ function promptFor(p) {
   if (d) {
     const key = nextStep(d), here = key && STEPS[key].at === q.kind;
     if (p.work === q) return null;
+    if (hiding(d)) return ['treat', 'Coax it out'];
     if (here && STEPS[key].hand) return ['use', `Hold to ${STEPS[key].verb}`];
     if (here && key === 'med') return p.item === d.med ? ['use', 'Give medicine'] : null;
     if (here && key === 'cone') return p.item === 'cone' ? ['use', 'Put cone on'] : null;
@@ -701,6 +702,8 @@ function promptFor(p) {
   const cat = !p.dog && G.dogs.find(c => c.cat && ['free', 'waiting'].includes(c.state) && region(c) === region(p) && dist(p, onShelf(c) ? SHELVES[c.perch].floor : c) < 50);
   if (cat && onShelf(cat)) return ['treat', 'Leave a treat, step away'];
   if (cat && !p.item && !(cat.flee > 0)) return cat.stress >= CAT.hissAt && cat.eat <= 0 ? ['treat', 'Calm it with a treat'] : ['leash', 'Pick up'];
+  const turtle = turtleHint(p);
+  if (turtle) return turtle;
   return s && s !== BIN ? ['use', p.item === s.kind ? 'Put back' : `Take ${ITEMS[s.kind]}`] : null;
 }
 function drawPrompt(p) {
@@ -757,8 +760,8 @@ function drawLabels() {
   for (const d of G.dogs) {
     if (d.state === 'away' || d.state === 'home') continue;
     let [x, y] = screen(d.x, d.y, 1.4 * LOOKS[d.look].size + (d.station ? stationViews[d.station.i].lift : onShelf(d) ? SHELF_UP : inTank(d) ? TANK_UP : 0) + (G.players.some(p => p.dog === d && !isDog(d)) ? 1.1 : 0)); const zoom = d.state === 'zoom';
-    const step = STEPS[nextStep(d)], busy = d.station && step && step.at === d.station.kind && (step.hand || step.auto);
-    const kind = zoom || busy || (d.eat > 0 && !d.station) ? null : onShelf(d) || (d.cat && d.state === 'free' && d.stress >= CAT.hissAt) ? 'TREAT' : (d.ham && hamLabel(d)) ? hamLabel(d) : step ? careLabel(d) : d.wanted ? 'HOME' : d.need === 'food' ? 'FOOD' : d.need === 'play' ? 'PLAY' : null;
+    const step = STEPS[nextStep(d)], busy = d.station && step && step.at === d.station.kind && (step.hand || step.auto) && !hiding(d);
+    const kind = hiding(d) ? 'HIDING' : zoom || busy || (d.eat > 0 && !d.station) ? null : onShelf(d) || (d.cat && d.state === 'free' && d.stress >= CAT.hissAt) ? 'TREAT' : (d.ham && hamLabel(d)) ? hamLabel(d) : step ? careLabel(d) : d.wanted ? 'HOME' : d.need === 'food' ? 'FOOD' : d.need === 'play' ? 'PLAY' : null;
     const triage = d.urgent && G.t < d.triageUntil;
     ctx.font = font(13);
     y += slideDown(x, kind ? ctx.measureText(kind).width / 2 + 21 : 38, y - (triage ? (kind ? 60 : 34) : kind ? 42 : busy ? 23 : 6));
@@ -925,7 +928,7 @@ function buildViews() {
   mailman.root.visible = false;
   views = {
     players: G.players.map((p, i) => buildPlayerView(p, i)),
-    dogs: G.dogs.map(d => d.cat ? buildCat(d.look) : d.ham ? buildHam(d.look) : buildDog(d.look)),
+    dogs: G.dogs.map(d => d.cat ? buildCat(d.look) : d.ham ? buildHam(d.look) : d.shell ? buildTurtle(d.look) : buildDog(d.look)),
     owners: G.dogs.map((d, i) => [['#5a7fd0', '#e0a77c', '#3b2a20', ''], ['#8b62c4', '#f3c6a0', '#d99a3a', 'bun'], ['#e0912f', '#8a5a3c', '#231a16', 'cap'], ['#4f9a6a', '#c98d62', '#17110f', 'bun'], ['#d9608a', '#f0c09a', '#5a3320', ''], ['#4b5a78', '#a86f47', '#8f8a86', 'cap']][i % 6]).map(a => buildPerson(...a)),
     mailman,
   };
@@ -978,7 +981,7 @@ function draw(realDt = 1 / 60) {
   for (const v of stationViews) {
     const { q } = v, d = q.dog, step = d && STEPS[nextStep(d)];
     v.since += dt;
-    if (v.tick) v.tick(q, d, !!step && step.at === q.kind && (step.auto ? mode !== 'ready' : G.players.some(p => p.work === q)) && dt > 0, dt, v);
+    if (v.tick) v.tick(q, d, !!step && step.at === q.kind && !hiding(d) && (step.auto ? mode !== 'ready' : G.players.some(p => p.work === q)) && dt > 0, dt, v);
   }
   // Light up where a leashed dog goes next, and the medicine or cone a patient on the table needs.
   const nextUp = new Set(G.players.filter(p => p.dog && nextStep(p.dog)).map(p => STEPS[nextStep(p.dog)].at));
@@ -1010,7 +1013,7 @@ function draw(realDt = 1 / 60) {
     if (p.treatCd > v.lastCd) v.throwT = 0.28;
     v.lastCd = p.treatCd;
     v.root.visible = mode !== 'menu';
-    animatePerson(v, p.stun > 0 ? 0 : speed, dt, { item: p.item || (armsFull(p) ? 'cat' : null), work: p.work, stun: p.stun > 0, slip: p.slip, run: p.run && !p.stun, leash: p.dog && !p.dog.ham, cup: p.dog?.ham, reach: p.hold && p.hold.door.state === 'closed', phase: i });
+    animatePerson(v, p.stun > 0 ? 0 : speed, dt, { item: p.item || (armsFull(p) ? 'pet' : null), work: p.work, stun: p.stun > 0, slip: p.slip, run: p.run && !p.stun, leash: p.dog && !p.dog.ham, cup: p.dog?.ham, reach: p.hold && p.hold.door.state === 'closed', phase: i });
   });
 
   G.dogs.forEach((d, i) => {
@@ -1026,9 +1029,9 @@ function draw(realDt = 1 / 60) {
       v.root.position.y = v.lift; dressDog(v, d);
       if (d.station) turn(v, 1.15, 12, dt); else if (speed > 12 && v.heading !== undefined) turn(v, v.heading, d.state === 'zoom' ? 24 : 11, dt); else turn(v, v.yaw, 1, dt);
       const carrier = !isDog(d) && G.players.find(p => p.dog === d);
-      if (carrier) (d.cat ? holdCat : holdHam)(v, carrier);
+      if (carrier) (d.cat ? holdCat : d.ham ? holdHam : holdTurtle)(v, carrier);
       if (inTank(d)) settleHam(v, d, dt);
-      if (d.cat) animateCat(v, d, speed, dt, !!carrier); else if (d.ham) animateHam(v, d, speed, dt, !!carrier); else animateDog(v, d, speed, dt);
+      if (d.cat) animateCat(v, d, speed, dt, !!carrier); else if (d.ham) animateHam(v, d, speed, dt, !!carrier); else if (d.shell) animateTurtle(v, d, speed, dt, !!carrier); else animateDog(v, d, speed, dt);
       if (mode === 'menu') {
         v.root.rotation.y = [.48, -.15, -.55][i];
         v.head.rotation.x -= .22;
