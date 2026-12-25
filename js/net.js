@@ -141,7 +141,7 @@ const netCoop = (() => {
       pd: G.puddles.map(p => [Math.round(p.x), Math.round(p.y), p.life, p.r]),
       fl: G.floats.map(f => [f.id, Math.round(f.x), Math.round(f.y), f.text, f.color, f.t]),
       ct: G.counters.map(c => c.kind),
-      pt: G.passThrough ? G.passThrough.item : undefined,
+      ld: G.lids, pt: G.passThrough ? G.passThrough.item : undefined,
       mm: G.mailman ? [G.mailman.active ? 1 : 0, G.mailman.x, Math.round(G.mailman.y), G.mailman.rang ? 1 : 0] : null,
       cl: G.call ? [G.call.dog.i, G.call.job, G.call.label, G.call.until] : null,
       stats: G.stats,
@@ -178,6 +178,7 @@ const netCoop = (() => {
     G.puddles = s.pd.map(([x, y, life, r]) => ({ x, y, life, r }));
     G.floats = s.fl.map(([id, x, y, text, color, t]) => ({ id, x, y, text, color, t }));
     s.ct.forEach((kind, i) => { if (G.counters[i]) G.counters[i].kind = kind; });
+    if (s.ld) G.lids = s.ld;
     if (G.passThrough && s.pt !== undefined) G.passThrough.item = s.pt;
     if (G.mailman && s.mm) { G.mailman.active = !!s.mm[0]; G.mailman.x = s.mm[1]; G.mailman.y = s.mm[2]; G.mailman.rang = !!s.mm[3]; }
     G.call = s.cl ? { dog: G.dogs[s.cl[0]], job: s.cl[1], label: s.cl[2], until: s.cl[3] } : null;

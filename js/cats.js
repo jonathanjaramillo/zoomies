@@ -74,7 +74,7 @@ function setCatDown(p) {
   Object.assign(d, { state: 'free', settle: TUNE.settle, goal: null, spook: 0.6, x: p.x + p.face.x * 12, y: p.y + p.face.y * 12 });
   collide(d);
 }
-const dogNear = (d, range) => G.dogs.some(o => !o.cat && present(o) && o.state !== 'station' && region(o) === region(d) && dist(o, d) < range);
+const dogNear = (d, range) => G.dogs.some(o => isDog(o) && present(o) && o.state !== 'station' && region(o) === region(d) && dist(o, d) < range);
 // Added to the usual stress per second.
 function catStress(d) {
   if (onShelf(d) || d.state === 'waiting') return 0;
@@ -91,7 +91,7 @@ function catTreat(d) {
 }
 function updateShelfCat(d, dt) {
   d.perchT += dt;
-  const bored = d.perchT > CAT.perchTime && d.stress < 25 && !G.dogs.some(o => !o.cat && o.state === 'free' && region(o) === region(d));
+  const bored = d.perchT > CAT.perchTime && d.stress < 25 && !G.dogs.some(o => isDog(o) && o.state === 'free' && region(o) === region(d));
   if (!bored && !catTreat(d)) return;
   const { floor } = SHELVES[d.perch];
   Object.assign(d, { perch: null, x: floor.x, y: floor.y, goal: null, settle: 2, spook: 0.8 });
@@ -139,7 +139,7 @@ function checkSpooks(d) {
     if (p.run && (p.dx || p.dy) && p.stun <= 0 && toward && region(p) === here && dist(p, d) < CAT.startleRange) return startle(d, p, CAT.startleStress);
   }
   const range = CAT.dogRange * Math.min(1, d.nerve);
-  const o = G.dogs.find(q => !q.cat && ['free', 'leashed', 'zoom'].includes(q.state) && region(q) === here && dist(q, d) < range);
+  const o = G.dogs.find(q => isDog(q) && ['free', 'leashed', 'zoom'].includes(q.state) && region(q) === here && dist(q, d) < range);
   if (o) startle(d, o, CAT.dogStress);
 }
 function updateCat(d, dt) {
@@ -152,11 +152,11 @@ function updateCat(d, dt) {
   updateStress(d, dt);
   sendHome(d);
 }
-// The cat a loose dog would chase right now.
-function catToChase(d) {
+// The cat or hamster a loose dog would chase right now.
+function petToChase(d) {
   let best = null, bd = CAT.chaseRange;
   for (const c of G.dogs) {
-    if (!c.cat || c.state !== 'free' || onShelf(c) || !reachable(region(d), region(c))) continue;
+    if (isDog(c) || c.state !== 'free' || onShelf(c) || inTank(c) || !reachable(region(d), region(c))) continue;
     const k = dist(c, d);
     if (k < bd) { bd = k; best = c; }
   }

@@ -121,7 +121,7 @@ function buildClinic() {
     let number = 0;
     for (const q of ROOMS) {
       const { x, y, w, kind } = q, cols = Math.round(w / 41), step = w / cols;
-      const tone = kind === 'kennel' ? (Math.round(x / 205) + !q.top) % 3 : { wash: 0, salon: 1, exam: 2, surgery: 1, xray: 0, pharmacy: 1 }[kind];
+      const tone = kind === 'kennel' ? (Math.round(x / 205) + !q.top) % 3 : { wash: 0, salon: 1, exam: 2, surgery: 1, xray: 0, pharmacy: 1, tanks: 0 }[kind];
       c.fillStyle = theme.rooms[tone]; c.fillRect(x, y, w, 185);
       if (theme.roomTile) theme.roomTile(c, x, y, w); else {
       c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 1.5; c.beginPath();
@@ -141,6 +141,7 @@ function buildClinic() {
       };
       if (kind === 'kennel') { shade(48,q.top?48:137,44); shade(166,q.top?48:137,21); }
       for (const t of STATIONS) if (t.room === q.id) shade(t.x-x,t.y-y+10,38,1.55);
+      for (const t of TANKS) if (t.room === q.id) shade(t.x-x,t.y-y+8,34,1.25);
       if (kind === 'pharmacy') shade(102,148,42,2.3);
       c.translate(kind === 'kennel' ? 102 : kind === 'surgery' ? w/2 + 32 : w/2, // clear of the operating light
         kind === 'kennel' ? 94 : q.top ? 122 : kind === 'surgery' ? 51 : 78);
@@ -289,6 +290,7 @@ function buildClinic() {
     return Object.assign(v, { q });
   });
   SHELVES.forEach((s, i) => buildShelf(clinic, s, i));
+  tankViews = TANKS.map(t => buildTank(clinic, t));
   if (LAYOUT.supplies.length) buildPharmacy(clinic, glowPads);
   mopMat = LAYOUT.mop ? buildMopStation(clinic) : null;
   passView = LAYOUT.passThrough ? buildPassThrough(clinic) : null;
@@ -540,6 +542,7 @@ function animatePerson(v, speed, dt, o) {
     else if (o.work) to = [side * 0.2 + Math.sin(clock * 13 + i * 2) * 0.1, 0.86 + Math.cos(clock * 13 + i * 3) * 0.08, 0.56];
     else if (o.leash && i) to = [0.32, 0.62, 0.32];
     else if (o.wave && i) to = [0.46 + Math.sin(clock * 9) * 0.1, 1.2, 0.12];
+    if (o.cup && !i) to = [-0.44, 0.52, 0.32];
     if (i && v.throwT > 0) to = [0.32, 0.65 + v.throwT * 2, 0.62 - v.throwT * 2.6];
     if (o.stun) to = [side * 0.55, 0.85, 0];
     h.position.set(damp(h.position.x, to[0], 22, dt), damp(h.position.y, to[1], 22, dt), damp(h.position.z, to[2], 22, dt));
@@ -685,6 +688,8 @@ function promptFor(p) {
     if (here && key === 'cone') return p.item === 'cone' ? ['use', 'Put cone on'] : null;
     return here || p.dog ? null : ['leash', 'Take down'];
   }
+  const ham = hamHint(p);
+  if (ham) return ham;
   if (coneTarget(p)) return ['use', 'Put cone on'];
   const pass = !armsFull(p) && nearPassThrough(p);
   if (pass) {
@@ -751,13 +756,14 @@ function drawLabels() {
   for (const { d } of doorViews) if (d.push > 0) { const [x, y] = screen(d.x, d.y, 1.25); meter(x, y, 50, d.push, '#ef4b4b'); }
   for (const d of G.dogs) {
     if (d.state === 'away' || d.state === 'home') continue;
-    let [x, y] = screen(d.x, d.y, 1.4 * LOOKS[d.look].size + (d.station ? stationViews[d.station.i].lift : onShelf(d) ? SHELF_UP : 0) + (G.players.some(p => p.dog === d && d.cat) ? 1.1 : 0)); const zoom = d.state === 'zoom';
+    let [x, y] = screen(d.x, d.y, 1.4 * LOOKS[d.look].size + (d.station ? stationViews[d.station.i].lift : onShelf(d) ? SHELF_UP : inTank(d) ? TANK_UP : 0) + (G.players.some(p => p.dog === d && !isDog(d)) ? 1.1 : 0)); const zoom = d.state === 'zoom';
     const step = STEPS[nextStep(d)], busy = d.station && step && step.at === d.station.kind && (step.hand || step.auto);
-    const kind = zoom || busy || (d.eat > 0 && !d.station) ? null : onShelf(d) || (d.cat && d.state === 'free' && d.stress >= CAT.hissAt) ? 'TREAT' : step ? careLabel(d) : d.wanted ? 'HOME' : d.need === 'food' ? 'FOOD' : d.need === 'play' ? 'PLAY' : null;
+    const kind = zoom || busy || (d.eat > 0 && !d.station) ? null : onShelf(d) || (d.cat && d.state === 'free' && d.stress >= CAT.hissAt) ? 'TREAT' : (d.ham && hamLabel(d)) ? hamLabel(d) : step ? careLabel(d) : d.wanted ? 'HOME' : d.need === 'food' ? 'FOOD' : d.need === 'play' ? 'PLAY' : null;
     const triage = d.urgent && G.t < d.triageUntil;
     ctx.font = font(13);
     y += slideDown(x, kind ? ctx.measureText(kind).width / 2 + 21 : 38, y - (triage ? (kind ? 60 : 34) : kind ? 42 : busy ? 23 : 6));
     meter(x, y, 36, d.stress / 100, stressColor(d.stress));
+    if (inTank(d) && d.climb > 0) meter(x, y + 12, 50, d.climb, '#ef4b4b'); // nearly over the rim
     if (busy) {
       const by = y - 15; pill(x, by, 76, 16, '#33291f'); pill(x, by, 70, 10, '#5a4d40');
       ctx.fillStyle = '#5fd0e6'; ctx.beginPath(); ctx.roundRect(x - 35, by - 5, Math.max(10, 70 * d.prog), 10, 5); ctx.fill();
@@ -919,7 +925,7 @@ function buildViews() {
   mailman.root.visible = false;
   views = {
     players: G.players.map((p, i) => buildPlayerView(p, i)),
-    dogs: G.dogs.map(d => d.cat ? buildCat(d.look) : buildDog(d.look)),
+    dogs: G.dogs.map(d => d.cat ? buildCat(d.look) : d.ham ? buildHam(d.look) : buildDog(d.look)),
     owners: G.dogs.map((d, i) => [['#5a7fd0', '#e0a77c', '#3b2a20', ''], ['#8b62c4', '#f3c6a0', '#d99a3a', 'bun'], ['#e0912f', '#8a5a3c', '#231a16', 'cap'], ['#4f9a6a', '#c98d62', '#17110f', 'bun'], ['#d9608a', '#f0c09a', '#5a3320', ''], ['#4b5a78', '#a86f47', '#8f8a86', 'cap']][i % 6]).map(a => buildPerson(...a)),
     mailman,
   };
@@ -983,6 +989,7 @@ function draw(realDt = 1 / 60) {
     m.visible = q.i !== undefined ? !q.dog && nextUp.has(q.kind) : meds.has(q.kind);
     m.material.opacity = pulse;
   }
+  updateTanks(dt);
   if (laneView) {
     laneView.position.z = wz(fastLane());
     const left = stockPeriod - G.t%stockPeriod;
@@ -1003,7 +1010,7 @@ function draw(realDt = 1 / 60) {
     if (p.treatCd > v.lastCd) v.throwT = 0.28;
     v.lastCd = p.treatCd;
     v.root.visible = mode !== 'menu';
-    animatePerson(v, p.stun > 0 ? 0 : speed, dt, { item: p.item || (armsFull(p) ? 'cat' : null), work: p.work, stun: p.stun > 0, slip: p.slip, run: p.run && !p.stun, leash: p.dog, reach: p.hold && p.hold.door.state === 'closed', phase: i });
+    animatePerson(v, p.stun > 0 ? 0 : speed, dt, { item: p.item || (armsFull(p) ? 'cat' : null), work: p.work, stun: p.stun > 0, slip: p.slip, run: p.run && !p.stun, leash: p.dog && !p.dog.ham, cup: p.dog?.ham, reach: p.hold && p.hold.door.state === 'closed', phase: i });
   });
 
   G.dogs.forEach((d, i) => {
@@ -1011,16 +1018,17 @@ function draw(realDt = 1 / 60) {
     let at = d;
     if (d.state === 'home') { v.leave += dt; at = { x: 40 - v.leave * 70, y: 300 }; }
     v.root.visible = d.state !== 'away' && v.leave < 2.6;
-    v.lift = damp(v.lift, d.station ? stationViews[d.station.i].lift : onShelf(d) ? SHELF_UP : 0, 14, dt);
+    v.lift = damp(v.lift, d.station ? stationViews[d.station.i].lift : onShelf(d) ? SHELF_UP : inTank(d) ? TANK_UP : 0, 14, dt);
     const speed = track(v, at, dt);
     if (v.root.visible) {
       v.grow = Math.min(1, v.grow + dt * 3.5);
       v.root.scale.setScalar(LOOKS[d.look].size * (v.grow < 1 ? 0.2 + Math.sin(v.grow * 2.1) * 0.93 : 1));
       v.root.position.y = v.lift; dressDog(v, d);
       if (d.station) turn(v, 1.15, 12, dt); else if (speed > 12 && v.heading !== undefined) turn(v, v.heading, d.state === 'zoom' ? 24 : 11, dt); else turn(v, v.yaw, 1, dt);
-      const carrier = d.cat && G.players.find(p => p.dog === d);
-      if (carrier) holdCat(v, carrier);
-      if (d.cat) animateCat(v, d, speed, dt, !!carrier); else animateDog(v, d, speed, dt);
+      const carrier = !isDog(d) && G.players.find(p => p.dog === d);
+      if (carrier) (d.cat ? holdCat : holdHam)(v, carrier);
+      if (inTank(d)) settleHam(v, d, dt);
+      if (d.cat) animateCat(v, d, speed, dt, !!carrier); else if (d.ham) animateHam(v, d, speed, dt, !!carrier); else animateDog(v, d, speed, dt);
       if (mode === 'menu') {
         v.root.rotation.y = [.48, -.15, -.55][i];
         v.head.rotation.x -= .22;
@@ -1034,7 +1042,7 @@ function draw(realDt = 1 / 60) {
       animatePerson(o, os, dt, { wave: d.state !== 'home', phase: i * 2 });
     }
   });
-  G.players.forEach((p, i) => p.dog && !p.dog.cat
+  G.players.forEach((p, i) => p.dog && isDog(p.dog)
     ? drawLeash(leashes[i], p, views.players[i], views.dogs[p.dog.i]) : drawLeash(leashes[i], null));
   if (G.players.length < 2) drawLeash(leashes[1], null);
 

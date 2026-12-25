@@ -51,6 +51,10 @@ const BREEDS = {
   tabby:   { breed: 'Tabby',   names: ['Mango', 'Pickles'], trait: 'Runs to treats',       excite: 1, cat: true, nerve: 1 },
   siamese: { breed: 'Siamese', names: ['Mochi', 'Saffron'],     trait: 'Nervous around dogs',  excite: 1.05, cat: true, nerve: 1.4 },
   tuxedo:  { breed: 'Tuxedo',  names: ['Mittens', 'Figaro'],    trait: 'Brave around dogs',    excite: 0.9, cat: true, nerve: 0.5 },
+  // Hamsters. Their rules are in hamsters.js.
+  syrian:  { breed: 'Syrian',  names: ['Peanut', 'Toffee'],     trait: 'Climbs out quickly',   excite: 1, ham: true },
+  dwarf:   { breed: 'Dwarf',   names: ['Button', 'Dot'],        trait: 'Tiny and very quick',  excite: 1.1, ham: true },
+  teddy:   { breed: 'Teddy',   names: ['Gizmo', 'Noodle'],      trait: 'Easygoing',            excite: 0.7, ham: true },
 };
 
 /* ---------- Grooming and vet steps ----------
@@ -192,5 +196,23 @@ LEVELS.push({ wing: 'Exotics', name: 'Cat people', layout: 'cattery', blurb: 'Ne
   two: { seconds: 180, stress: 1.15, work: 1, dogs: [
     care('tabby', 0, 'exam med'), board('siamese', 7), board('beagle', 20), care('tuxedo', 36, 'exam trim'),
     care('corgi', 56, 'exam med'), care('tabby', 76, 'trim', 1)], pickups: [126, 140], stars: [675, 1125, 1475] } });
+// Tanks stand along the back wall of a top room, given by x.
+LAYOUTS.burrow = {
+  sign: 'POCKET PETS', awning: '#7a4fa3', binX: 310,
+  rooms: [{ x: 0, w: 310, top: true, kind: 'exam' }, { x: 310, w: 310, top: true, kind: 'tanks' },
+    { x: 0, w: 205, top: false, kind: 'pharmacy' }, kennel(205, false), kennel(410, false)],
+  stations: [['exam', 88], ['exam', 218]], supplies: LAYOUTS.vet.supplies,
+  tanks: [352, 430, 508, 580],
+};
+LEVELS.push({ wing: 'Exotics', name: 'Pocket pets', layout: 'burrow', open: true, blurb: 'Small patients. Smaller gaps under the gates.',
+  tips: ['Press {leash} to <b>scoop up</b> a hamster. You can carry something else too, but you cannot run.',
+    'Gates will not stop them. Pop them in a <b>tank</b>, then press {use} to put the <b>lid on</b>.',
+    'One on the loose? <b>Stand in its way</b> or throw a treat with {treat}, then scoop it up.'],
+  one: { seconds: 195, stress: 1, work: 1.15, dogs: [
+    care('teddy', 0, 'exam med'), board('syrian', 14), board('terrier', 38), board('dwarf', 60), care('syrian', 88, 'exam med', 1)],
+    pickups: [126, 138, 150], stars: [550, 925, 1225] },
+  two: { seconds: 180, stress: 1.15, work: 1, dogs: [
+    care('teddy', 0, 'exam med'), board('syrian', 5), board('terrier', 16), board('dwarf', 28), care('syrian', 44, 'exam med', 1),
+    care('corgi', 64, 'exam med')], pickups: [116, 128, 140], stars: [700, 1175, 1550] } });
 // Seconds allowed for an optional call. Keep the first shift of each wing quiet.
 for (const [i, seconds] of [[1,21],[2,16],[4,21],[5,17],[7,20],[8,16],[9,14]]) LEVELS[i].callTime = seconds;

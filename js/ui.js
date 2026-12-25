@@ -21,6 +21,8 @@ function statusOf(d) {
   if (d.state === 'zoom') return 'ZOOMIES!';
   const cat = d.cat && catStatus(d);
   if (cat) return cat;
+  const ham = d.ham && hamStatus(d);
+  if (ham) return ham;
   if (d.resist > 0) return 'Stubborn! Treat or wait';
   if (d.dig > 0) return 'Digging! Leash now';
   if (d.state === 'free' && d.outside >= (G.perks.fence ? 18 : 10)) return 'Bring inside!';
@@ -119,11 +121,12 @@ function avatarPicker(label = 'Your avatar') {
   ).join('')}</div></div>`;
 }
 function headcount(list) {
-  const cats = list.filter(d => BREEDS[d.id].cat).length, dogs = list.length - cats;
-  return [cats && `${cats} cat${cats > 1 ? 's' : ''}`, dogs && `${dogs} dog${dogs > 1 ? 's' : ''}`].filter(Boolean).join(' · ');
+  const cats = list.filter(d => BREEDS[d.id].cat).length, hams = list.filter(d => BREEDS[d.id].ham).length, dogs = list.length - cats - hams;
+  return [cats && `${cats} cat${cats > 1 ? 's' : ''}`, hams && `${hams} hamster${hams > 1 ? 's' : ''}`, dogs && `${dogs} dog${dogs > 1 ? 's' : ''}`].filter(Boolean).join(' · ');
 }
-const sentHome = () => G.dogs.some(d => d.cat) ? 'Pets sent home' : 'Dogs sent home';
-const hissLine = () => G.stats.hisses ? `<li>Hisses and scratches: ${G.stats.hisses}</li>` : '';
+const sentHome = () => G.dogs.some(d => !isDog(d)) ? 'Pets sent home' : 'Dogs sent home';
+const hissLine = () => (G.stats.hisses ? `<li>Hisses and scratches: ${G.stats.hisses}</li>` : '') +
+  (G.stats.dashes ? `<li>Hamster dashes: ${G.stats.dashes}, caught ${G.stats.scooped}</li>` : '');
 function showLevels() {
   if (mode !== 'menu') attract();
   playerCount = netCoop.isOnline ? 2 : 1;
@@ -239,6 +242,7 @@ function guide() {
       <li><b>Grooming, Vet &amp; ER:</b> follow each ticket. Grab the mop to clear puddles, pass supplies over the ER counter, and use cones to quiet barking dogs.</li>
       <li>A full stress bar means <b>zoomies</b>, and they spread. Throw a treat, then leash the dog while it eats, or have two players corner it.</li>
       <li><b>Cats:</b> no leash. Walk up and pick them up. Running or a nearby dog makes them bolt. One on a high shelf comes down for a treat if you step away.</li>
+      <li><b>Hamsters:</b> gates do not stop them. Scoop one up, put it in a tank and put the lid on. If one makes a dash, stand in its way or drop a treat.</li>
       <li><b>HOME:</b> bring the dog to the front door. Send everyone home early for a time bonus.</li>
     </ul><button data-back>Back</button>`;
   overlay.hidden = false;
