@@ -149,6 +149,7 @@ function showClientWaiting(msg = 'Waiting for Host to pick a shift...') {
 function syncClientOverlay() {
   if (netCoop.role !== 'client' || !netCoop.isOnline) return;
   if (mode === 'play') { overlay.hidden = true; return; }
+  if (mode === 'menu') return showClientWaiting();
   if (mode === 'ready') {
     const l = LEVELS[levelIndex], c = G.cfg, tip = t => t.replace(/\{(\w+)\}/g, (_, k) => keyFor(1, k));
     panel.innerHTML = `<p class="wing">${l.wing} · Level ${levelIndex + 1} · Online Co-op (P2)</p><h1>${l.name}</h1><p>${l.blurb}</p>
@@ -172,9 +173,12 @@ function syncClientOverlay() {
     overlay.hidden = false;
   }
 }
+let netStatusShown = '';
 netCoop.setOnStatus(info => {
   const el = document.getElementById('netStatus');
   if (el && info.msg) el.textContent = info.msg;
+  if (info.status === netStatusShown) return; // ping replies repeat "connected": only a change may switch screens
+  netStatusShown = info.status;
   if (info.status === 'connected') {
     if (info.role === 'host') showLevels(2);
     else if (info.role === 'client') showClientWaiting();
