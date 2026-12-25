@@ -34,7 +34,7 @@ function shiftRoster(slots, seed) {
   for (const slot of roster) {
     // Danes take longer to lead and operate on. Preserve their workload.
     if (slot.id === 'dane') continue;
-    add(patients, (BREEDS[slot.id].cat ? 'cat ' : BREEDS[slot.id].ham ? 'ham ' : BREEDS[slot.id].shell ? 'shell ' : '') + (slot.plan.length ? 'care' : 'boarding'), slot);
+    add(patients, (BREEDS[slot.id].cat ? 'cat ' : BREEDS[slot.id].ham ? 'ham ' : BREEDS[slot.id].shell ? 'shell ' : BREEDS[slot.id].bird ? 'bird ' : '') + (slot.plan.length ? 'care' : 'boarding'), slot);
   }
   for (const group of patients.values()) {
     const ids = shuffled(group.map(s => s.id), random);
@@ -87,8 +87,8 @@ function prepareShift(index) {
     }
   }
 }
-function dogSnapshot({plan, outside, dig, resist, splash, diagnosis, stubborn, perch, flee, tank, climb, dash, pause, hide}) {
-  return {plan, outside, dig, resist, splash, diagnosis, stubborn, perch, flee, tank, climb, dash, pause, hide};
+function dogSnapshot({plan, outside, dig, resist, splash, diagnosis, stubborn, perch, flee, tank, climb, dash, pause, hide, cage, roost, air, coax, coaxer, warn, squawk}) {
+  return {plan, outside, dig, resist, splash, diagnosis, stubborn, perch, flee, tank, climb, dash, pause, hide, cage, roost, air, coax, coaxer, warn, squawk};
 }
 function treatmentResult(d, key) {
   if (key === 'xray' && d.object) {

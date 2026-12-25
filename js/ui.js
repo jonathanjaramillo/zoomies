@@ -25,6 +25,8 @@ function statusOf(d) {
   if (ham) return ham;
   const turtle = d.shell && turtleStatus(d);
   if (turtle) return turtle;
+  const bird = d.bird && birdStatus(d);
+  if (bird) return bird;
   if (d.resist > 0) return 'Stubborn! Treat or wait';
   if (d.dig > 0) return 'Digging! Leash now';
   if (d.state === 'free' && d.outside >= (G.perks.fence ? 18 : 10)) return 'Bring inside!';
@@ -123,13 +125,14 @@ function avatarPicker(label = 'Your avatar') {
   ).join('')}</div></div>`;
 }
 function headcount(list) {
-  const cats = list.filter(d => BREEDS[d.id].cat).length, hams = list.filter(d => BREEDS[d.id].ham).length, shells = list.filter(d => BREEDS[d.id].shell).length, dogs = list.length - cats - hams - shells;
-  return [cats && `${cats} cat${cats > 1 ? 's' : ''}`, hams && `${hams} hamster${hams > 1 ? 's' : ''}`, shells && `${shells} turtle${shells > 1 ? 's' : ''}`, dogs && `${dogs} dog${dogs > 1 ? 's' : ''}`].filter(Boolean).join(' · ');
+  const cats = list.filter(d => BREEDS[d.id].cat).length, hams = list.filter(d => BREEDS[d.id].ham).length, shells = list.filter(d => BREEDS[d.id].shell).length, birds = list.filter(d => BREEDS[d.id].bird).length, dogs = list.length - cats - hams - shells - birds;
+  return [cats && `${cats} cat${cats > 1 ? 's' : ''}`, hams && `${hams} hamster${hams > 1 ? 's' : ''}`, shells && `${shells} turtle${shells > 1 ? 's' : ''}`, birds && `${birds} bird${birds > 1 ? 's' : ''}`, dogs && `${dogs} dog${dogs > 1 ? 's' : ''}`].filter(Boolean).join(' · ');
 }
 const sentHome = () => G.dogs.some(d => !isDog(d)) ? 'Pets sent home' : 'Dogs sent home';
 const hissLine = () => (G.stats.hisses ? `<li>Hisses and scratches: ${G.stats.hisses}</li>` : '') +
   (G.stats.dashes ? `<li>Hamster dashes: ${G.stats.dashes}, caught ${G.stats.scooped}</li>` : '') +
-  (G.stats.hides ? `<li>Turtles hid: ${G.stats.hides} time${G.stats.hides > 1 ? 's' : ''}</li>` : '');
+  (G.stats.hides ? `<li>Turtles hid: ${G.stats.hides} time${G.stats.hides > 1 ? 's' : ''}</li>` : '') +
+  (G.stats.squawks || G.stats.flights ? `<li>Squawks: ${G.stats.squawks}, birds that flew off: ${G.stats.flights}</li>` : '');
 function showLevels() {
   if (mode !== 'menu') attract();
   playerCount = netCoop.isOnline ? 2 : 1;
@@ -247,6 +250,7 @@ function guide() {
       <li><b>Cats:</b> no leash. Walk up and pick them up. Running or a nearby dog makes them bolt. One on a high shelf comes down for a treat if you step away.</li>
       <li><b>Hamsters:</b> gates do not stop them. Scoop one up, put it in a tank and put the lid on. If one makes a dash, stand in its way or drop a treat.</li>
       <li><b>Turtles:</b> slow to carry, or throw treats and let them walk. No kennel needed, but do not trip over them. Rushing makes them hide, and nothing gets done until they come out.</li>
+      <li><b>Birds:</b> they ride on your shoulder, so do not run. A loose one lands up high: stand under it, offer a treat and hold still. Put them in a cage, and pull the cover over if one is about to squawk.</li>
       <li><b>HOME:</b> bring the dog to the front door. Send everyone home early for a time bonus.</li>
     </ul><button data-back>Back</button>`;
   overlay.hidden = false;

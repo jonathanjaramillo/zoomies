@@ -158,7 +158,7 @@ function updateCat(d, dt) {
 function petToChase(d) {
   let best = null, bd = CAT.chaseRange;
   for (const c of G.dogs) {
-    if (isDog(c) || c.shell || c.state !== 'free' || onShelf(c) || inTank(c) || !reachable(region(d), region(c))) continue;
+    if (isDog(c) || c.shell || c.bird || c.state !== 'free' || onShelf(c) || inTank(c) || !reachable(region(d), region(c))) continue;
     const k = dist(c, d);
     if (k < bd) { bd = k; best = c; }
   }

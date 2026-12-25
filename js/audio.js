@@ -59,6 +59,17 @@ const gameSound = (() => {
       }
       tracks.squeak = b;
     }
+    if (!tracks.squawk) {
+      // Bird voices, both short. A rough, falling squawk and a soft three-note tweet.
+      const rate = context.sampleRate, voice = (seconds, fn) => {
+        const b = context.createBuffer(1, Math.floor(seconds * rate), rate), out = b.getChannelData(0);
+        let turn = 0;
+        for (let i = 0; i < out.length; i++) { const [hz, loud, rough] = fn(i / out.length); turn += hz / rate; const s = Math.sin(2 * Math.PI * turn); out[i] = loud * (s * (1 - rough) + rough * Math.sign(s) * (.6 + .4 * Math.sin(2 * Math.PI * 70 * i / rate))) * .35; }
+        return b;
+      };
+      tracks.squawk = voice(.34, k => [1150 - 480 * k + 160 * Math.sin(k * 9), Math.sin(Math.PI * Math.min(1, k * 1.05)) ** .7, .4]);
+      tracks.tweet = voice(.42, k => { const n = (k * 3) % 1; return [2500 + 500 * Math.floor(k * 3) - 500 * n, Math.sin(Math.PI * n) ** 2 * .7, 0]; });
+    }
     if (!tracks.clop) {
       // A hollow little knock for a turtle popping into its shell.
       const rate = context.sampleRate, b = context.createBuffer(1, Math.floor(.16 * rate), rate), out = b.getChannelData(0);
@@ -174,19 +185,24 @@ const gameSound = (() => {
         if (d.ham && ((d.state==='waiting' && old.state!=='waiting') || (d.need && !old.need) || (d.dash > 0 && !(old.dash > 0)) || (d.pause > 0 && !(old.pause > 0))))
           effect('squeak',d.dash > 0 ? .34 : .2,{ syrian: 1, dwarf: 1.25, teddy: .86 }[d.id],.4);
         if (d.shell && ((d.state==='waiting' && old.state!=='waiting') || (d.hide > 0 && !(old.hide > 0)))) effect('clop',.5);
+        if (d.bird) {
+          const pitch = { parrot: .74, cockatiel: 1, canary: 1.25 }[d.id];
+          if (d.squawk > (old.squawk || 0)) effect('squawk',.3,pitch,1);
+          else if ((d.state==='waiting' && old.state!=='waiting') || (d.need && !old.need) || (d.warn > 0 && !(old.warn > 0)) || (singing(d) && !old.singing)) effect('tweet',.2,pitch,2);
+        }
         if (d.eat > (old.eat || 0)) effect('crunch',.46);
         if (d.state==='zoom' && old.state!=='zoom') effect('skid',.38);
         if (d.stress>=TUNE.bowAt && old.stress<TUNE.bowAt) effect('alert',.28,.92,1);
         if (isDog(d) && d.stress>=TUNE.wiggleAt && d.stress<TUNE.bowAt && old.stress<TUNE.wiggleAt)
           effect('whine',.48,{husky:.82,beagle:.95,corgi:.89,poodle:1.1,terrier:1.24,golden:.86,chihuahua:1.38,dane:.7,dachshund:1.22,shepherd:.8}[d.id]||1,2);
-        if (d.state!=='station' && !(!isDog(d) && d.state==='leashed') && !(d.ham && !(d.dash > 0)) && !d.shell && Math.hypot(d.x-old.x,d.y-old.y)>.35) {
+        if (d.state!=='station' && !(!isDog(d) && d.state==='leashed') && !(d.ham && !(d.dash > 0)) && !d.shell && !d.bird && Math.hypot(d.x-old.x,d.y-old.y)>.35) {
           walking = true;
           running ||= d.state==='zoom';
           old.until = G.t+.11;
         }
         walking ||= old.until > G.t;
       }
-      Object.assign(old,{x:d.x,y:d.y,state:d.state,stress:d.stress,bark:d.barkIn,eat:d.eat,need:d.need,flee:d.flee,dash:d.dash,pause:d.pause,hide:d.hide});
+      Object.assign(old,{x:d.x,y:d.y,state:d.state,stress:d.stress,bark:d.barkIn,eat:d.eat,need:d.need,flee:d.flee,dash:d.dash,pause:d.pause,hide:d.hide,warn:d.warn,squawk:d.squawk,singing:singing(d)});
     });
     loop('paws',walking,.16);
     if (walking && loops.has('paws')) loops.get('paws').source.playbackRate.value = running ? 1.55 : 1;

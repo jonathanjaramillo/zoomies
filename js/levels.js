@@ -59,6 +59,10 @@ const BREEDS = {
   slider:   { breed: 'Slider',     names: ['Zippy', 'Kiwi'],    trait: 'Fast, for a turtle', excite: 1, shell: true, pace: 1.4, carried: 0.65, nerve: 1 },
   box:      { breed: 'Box turtle', names: ['Acorn', 'Clover'],  trait: 'Very shy',           excite: 1, shell: true, pace: 1, carried: 0.65, nerve: 1.6 },
   tortoise: { breed: 'Tortoise',   names: ['Rocky', 'Gus'],   trait: 'Heavy and unbothered', excite: 0.8, shell: true, pace: 0.8, carried: 0.48, nerve: 0.6 },
+  // Birds. jumpy is how much somebody running past upsets them. Rules in birds.js.
+  parrot:    { breed: 'Parrot',    names: ['Rio', 'Mambo'],  trait: 'Rare, loud squawks', excite: 0.75, bird: true, jumpy: 0.3 },
+  cockatiel: { breed: 'Cockatiel', names: ['Peep', 'Kazoo'], trait: 'Startles easily',        excite: 1.3, bird: true, jumpy: 1 },
+  canary:    { breed: 'Canary',    names: ['Lemon', 'Clem'], trait: 'Its song calms others',  excite: 0.9, bird: true, jumpy: 0.6 },
 };
 
 /* ---------- Grooming and vet steps ----------
@@ -235,5 +239,23 @@ LEVELS.push({ wing: 'Exotics', name: 'Slow and steady', layout: 'terrarium', ope
   two: { seconds: 190, stress: 1.15, work: 1, dogs: [
     care('slider', 0, 'heat'), care('box', 4, 'exam med'), board('corgi', 16), care('tortoise', 28, 'heat exam'), care('box', 46, 'heat exam med', 1),
     care('beagle', 62, 'exam med'), care('slider', 78, 'heat exam', 1)], pickups: [132], stars: [775, 1275, 1700] } });
+// Cages stand along the back wall of a top room, given by x. Perches are poles against the walls, and the last two are in the yard.
+LAYOUTS.aviary = {
+  sign: 'THE BIRDHOUSE', awning: '#7a4fa3', binX: 310,
+  rooms: [{ x: 0, w: 310, top: true, kind: 'exam' }, { x: 310, w: 310, top: true, kind: 'cages' },
+    { x: 0, w: 205, top: false, kind: 'pharmacy' }, kennel(205, false), kennel(410, false)],
+  stations: [['exam', 88], ['trim', 218]], supplies: LAYOUTS.vet.supplies,
+  cages: [356, 432, 508, 580], perches: [[250, 199], [565, 199], [205, 401], [410, 401], [18, 140], [690, 20], [942, 330]],
+};
+LEVELS.push({ wing: 'Exotics', name: 'Bird song', layout: 'aviary', open: true, blurb: 'Everyone gets a say. Loudly.',
+  tips: ['Press {leash} and a bird rides <b>on your shoulder</b>, with both hands free. <b>Run or slip</b> and it flies off.',
+    'One up on a perch? Stand under it, press {treat} and <b>hold still</b>. Shut the yard gate or it may go outside.',
+    'A squawk upsets <b>everybody</b>. Pop birds in a <b>cage</b> and press {use} to <b>cover</b> it. Uncover it to feed or treat it.'],
+  one: { seconds: 200, stress: 1, work: 1.15, dogs: [
+    care('cockatiel', 0, 'exam trim'), board('canary', 12), board('beagle', 32), board('parrot', 54), care('cockatiel', 84, 'exam med', 1)],
+    pickups: [128, 140, 152], stars: [400, 700, 925] },
+  two: { seconds: 185, stress: 1.15, work: 1, dogs: [
+    care('cockatiel', 0, 'exam trim'), board('canary', 5), board('beagle', 16), board('parrot', 28), care('cockatiel', 44, 'exam med', 1),
+    care('corgi', 62, 'exam med'), care('parrot', 80, 'trim', 1)], pickups: [116, 128, 140], stars: [575, 1000, 1325] } });
 // Seconds allowed for an optional call. Keep the first shift of each wing quiet.
 for (const [i, seconds] of [[1,21],[2,16],[4,21],[5,17],[7,20],[8,16],[9,14]]) LEVELS[i].callTime = seconds;

@@ -49,7 +49,7 @@ const MAT = { x: 10, y: 240, w: 78, h: 120 };
 const BIN = { kind: 'bowl', x: 205, y: 212 };
 // The current building. setLayout fills these in. Region ids are room numbers, the yard's (GATE), or 'hall'.
 // A room's id is also its door's id.
-let LAYOUT = null, ROOMS = [], DOORS = [], WALLS = [], STATIONS = [], SUPPLIES = [], SHELVES = [], TANKS = [], GATE = 6;
+let LAYOUT = null, ROOMS = [], DOORS = [], WALLS = [], STATIONS = [], SUPPLIES = [], SHELVES = [], TANKS = [], CAGES = [], PERCHES = [], GATE = 6;
 function setLayout(name) {
   if (LAYOUT === LAYOUTS[name]) return;
   LAYOUT = LAYOUTS[name]; GATE = LAYOUT.rooms.length;
@@ -65,6 +65,8 @@ function setLayout(name) {
     return { i, x, y, floor, room: region(floor) };
   });
   TANKS = (LAYOUT.tanks || []).map((x, i) => ({ i, x, y: 40, floor: { x, y: 80 }, room: region({ x, y: 80 }) }));
+  CAGES = (LAYOUT.cages || []).map((x, i) => ({ i, x, y: 40, floor: { x, y: 80 }, room: region({ x, y: 80 }) }));
+  PERCHES = (LAYOUT.perches || []).map(([x, y], i) => ({ i, x, y, room: region({ x, y }) })); // thin poles against the walls, so not solid
   BIN.x = LAYOUT.binX;
   SUPPLIES = [BIN, ...LAYOUT.supplies.map(([kind, x]) => ({ kind, x, y: 548 }))];
   if (LAYOUT.mop) SUPPLIES.push({ kind: 'mop', x: LAYOUT.mop.x, y: LAYOUT.mop.y });
@@ -86,6 +88,7 @@ function setLayout(name) {
   WALLS.push({ x: BIN.x - 22, y: 190, w: 44, h: 24, ...own }); // the food counter is solid
   if (LAYOUT.mop) WALLS.push({ x: LAYOUT.mop.x - 20, y: 190, w: 40, h: 24, ...own });
   for (const t of TANKS) WALLS.push({ x: t.x - 32, y: t.y - 20, w: 64, h: 38, ...own });
+  for (const c of CAGES) WALLS.push({ x: c.x - 30, y: c.y - 20, w: 60, h: 38, ...own });
   for (const s of SHELVES) WALLS.push({ x: s.x - 15, y: s.y - 14, w: 30, h: 28, ...own });
   for (const q of STATIONS) WALLS.push({ x: q.x - 44, y: q.y - 24, w: 88, h: 46, ...own });
   if (LAYOUT.supplies.length) {
@@ -127,8 +130,8 @@ function newGame(n, index = levelIndex, fromNet = false, rosterSeed = Math.floor
     call: null, nextCall: 4, counters: (LAYOUT.islands || []).map(x => ({x,y:300})),
     passThrough: LAYOUT.passThrough ? { x: LAYOUT.passThrough.x, y: LAYOUT.passThrough.y, item: null } : null,
     mailman: level.mailman ? { active: false, x: -72, y: -40, nextAt: 20, rang: false } : null,
-    stats: { calls: 0, escapes: 0, zoomies: 0, caught: 0, yardBurns: 0, bestChain: 0, home: 0, steps: 0, slips: 0, mopped: 0, triage: 0, hisses: 0, dashes: 0, scooped: 0, hides: 0 },
-    lids: TANKS.map(() => false),
+    stats: { calls: 0, escapes: 0, zoomies: 0, caught: 0, yardBurns: 0, bestChain: 0, home: 0, steps: 0, slips: 0, mopped: 0, triage: 0, hisses: 0, dashes: 0, scooped: 0, hides: 0, squawks: 0, flights: 0 },
+    lids: TANKS.map(() => false), covers: CAGES.map(() => false),
     players: Array.from({ length: n }, (_, i) => {
       const av = i === 0 ? chosenAvatar : (typeof netCoop !== 'undefined' && netCoop.remoteAvatar != null ? netCoop.remoteAvatar : (chosenAvatar === 1 ? 0 : 1));
       return {
@@ -144,6 +147,7 @@ function newGame(n, index = levelIndex, fromNet = false, rosterSeed = Math.floor
         settle: 0, playT: 0, goal: null, goalT: 0, pickCd: 6, barkIn: 2, zoomT: 0, yardT: 0, eat: 0, calm: false, bumpCd: 0,
         perch: null, perchT: 0, flee: 0, leap: null, spook: 0,
         tank: null, climb: 0, dash: 0, pause: 0, blockCd: 0, hide: 0,
+        cage: null, roost: null, air: false, to: null, coax: 0, coaxer: null, grip: 0, warn: 0, squawk: 0,
         phase: rand(0, 6) };
     }),
   };
@@ -154,7 +158,7 @@ function newGame(n, index = levelIndex, fromNet = false, rosterSeed = Math.floor
   overlay.hidden = true;
   if (!fromNet && typeof netCoop !== 'undefined') netCoop.onNewGame();
 }
-const isDog = d => !d.cat && !d.ham && !d.shell;
+const isDog = d => !d.cat && !d.ham && !d.shell && !d.bird;
 const present = d => d.state !== 'away' && d.state !== 'home';
 const nextStep = d => d.plan[d.step]; // undefined when there is nothing left to do
 
@@ -193,7 +197,7 @@ function nearestDoor(p) {
 }
 function closeDoor(door) {
   const r = doorRect(door);
-  const occupants = [...G.players, ...G.dogs.filter(d => present(d) && !d.ham)];
+  const occupants = [...G.players, ...G.dogs.filter(d => present(d) && !d.ham && !d.bird)];
   const gap = e => Math.hypot(e.x - clamp(e.x, r.x, r.x + r.w),
     e.y - clamp(e.y, r.y, r.y + r.h));
   // Only block on a body in the doorway. Ease grazing contacts onto
@@ -213,7 +217,7 @@ function feed(p, dog) {
 }
 // Kennels whose hungry dog can be fed through the gate right now.
 function hungryKennels() {
-  return new Set(G.dogs.filter(d => d.need === 'food' && ['free', 'leashed'].includes(d.state))
+  return new Set(G.dogs.filter(d => d.need === 'food' && !d.bird && ['free', 'leashed'].includes(d.state))
     .map(region).filter(r => r !== 'hall' && r !== GATE));
 }
 function notHungry(p) { say(p.x, p.y, 'Not hungry'); }
@@ -259,7 +263,7 @@ function finishStep(d) {
 const wantsCone = d => d.plan.indexOf('cone') >= d.step;
 function coneTarget(p) {
   if (p.item !== 'cone') return null;
-  return G.dogs.filter(d => present(d) && d.state !== 'zoom' && !d.coned && region(d) === region(p) && dist(d, p) < 58)
+  return G.dogs.filter(d => present(d) && d.state !== 'zoom' && !d.coned && !aloft(d) && !covered(d) && region(d) === region(p) && dist(d, p) < 58)
     .sort((a, b) => wantsCone(b) - wantsCone(a) || dist(a, p) - dist(b, p))[0] || null;
 }
 function putCone(p, d) {
@@ -299,7 +303,7 @@ function pressUse(p) {
   if (p.stun > 0) return;
   if (useStation(p)) return;
   if (p.item === 'mop' && mopNear(p, 46)) return;
-  if (useTank(p)) return;
+  if (useTank(p) || useCage(p)) return;
   const bare = coneTarget(p);
   if (bare) return putCone(p, bare);
   const pass = !armsFull(p) && nearPassThrough(p);
@@ -312,14 +316,14 @@ function pressUse(p) {
   }
   const door = nearestDoor(p);
   if (p.item === 'bowl') {
-    const hungry = G.dogs.find(d => d.need === 'food' && ['free', 'leashed'].includes(d.state) &&
+    const hungry = G.dogs.find(d => d.need === 'food' && (d.bird ? d.state === 'leashed' : ['free', 'leashed'].includes(d.state)) &&
       ((region(d) === region(p) && dist(d, p) < 55) || (door && door.id !== GATE && region(d) === door.id)));
     if (hungry) return feed(p, hungry);
   }
   const supply = nearestSupply(p);
   if (supply && armsFull(p)) return say(p.x, p.y - 20, 'Hands full!');
   if (supply) { p.item = p.item === supply.kind ? null : supply.kind; return; }
-  const canFeed = d => ['free', 'leashed'].includes(d.state) && d.need !== 'food';
+  const canFeed = d => !d.bird && ['free', 'leashed'].includes(d.state) && d.need !== 'food';
   if (!door) {
     const beside = p.item === 'bowl' && G.dogs.find(d => canFeed(d) && region(d) === region(p) && dist(d, p) < 55);
     if (beside) notHungry(p);
@@ -363,11 +367,12 @@ function pressLeash(p) {
     if (p.dog.cat) return setCatDown(p);
     if (p.dog.shell) return setTurtleDown(p);
     if (p.dog.ham) { const t = nearestTank(p); return t ? intoTank(p, t) : setHamDown(p); }
+    if (p.dog.bird) { const c = nearestCage(p); return c ? intoCage(p, c) : takeOff(p.dog); }
     const d = p.dog; p.dog = null; d.state = 'free'; d.settle = TUNE.settle; d.goal = null; return;
   }
   let best = null, bd = 50;
   for (const d of G.dogs) {
-    if (!['waiting', 'free', 'zoom'].includes(d.state) || onShelf(d) || inTank(d)) continue;
+    if (!['waiting', 'free', 'zoom'].includes(d.state) || onShelf(d) || inTank(d) || inCage(d) || aloft(d)) continue;
     const k = dist(p, d);
     if (k < bd && (region(p) === region(d) || k < 30)) { bd = k; best = d; }
   }
@@ -378,12 +383,17 @@ function pressLeash(p) {
   if (!best) {
     const t = nearestTank(p), pet = t && tankPet(t);
     if (pet) return scoop(p, pet);
+    const c = nearestCage(p), bird = c && cagePet(c);
+    if (bird) return ontoShoulder(p, bird);
+    const high = birdAbove(p);
+    if (high) return say(high.x, high.y - 20, 'Too high! Offer a treat');
     const up = G.dogs.find(d => onShelf(d) && dist(p, SHELVES[d.perch].floor) < 50);
     return up && say(up.x, up.y - 20, 'Too high! Leave a treat');
   }
   if (best.cat) return pickUpCat(p, best);
   if (best.ham) return scoop(p, best);
   if (best.shell) return pickUpTurtle(p, best);
+  if (best.bird) return ontoShoulder(p, best);
   if (best.state === 'zoom') {
     const cornered = G.players.some(q => q !== p && dist(q, best) < 90);
     if (best.eat <= 0 && !cornered) return say(best.x, best.y - 20, 'Too fast! Use a treat');
@@ -393,7 +403,7 @@ function pressLeash(p) {
   best.dig = 0; best.state = 'leashed'; p.dog = best; p.trail = [];
 }
 function pressTreat(p) {
-  if (p.stun > 0 || p.treatCd > 0) return;
+  if (p.stun > 0 || p.treatCd > 0 || offerTreat(p)) return;
   p.treatCd = TUNE.treatCooldown * (G.perks.snacks ? 0.5 : 1);
   if (p.dog?.resist > 0) {
     p.dog.resist = 0;
@@ -437,6 +447,7 @@ function launch(d) {
   if (d.cat) return hissy(d);
   if (d.ham) return scamper(d);
   if (d.shell) return tuckIn(d);
+  if (d.bird) return gettingLoud(d);
   d.resist = d.outside = d.dig = 0;
   if (d.station) unseat(d);
   for (const p of G.players) if (p.dog === d) p.dog = null;
@@ -459,7 +470,8 @@ function updateStress(d, dt) {
     if (step && step.auto && step.at === d.station.kind) rate = TUNE.machineRun;
     else if (d.station.kind === 'dryer' || d.station.kind === 'xray') rate = TUNE.machineDone;
     else rate = helped ? 0.3 : TUNE.stationWait;
-  } else if (r === GATE && isDog(d)) rate = TUNE.stressYard;
+  } else if (d.bird) rate = birdRate(d);
+  else if (r === GATE && isDog(d)) rate = TUNE.stressYard;
   else if (d.need) rate = TUNE.stressNeed;
   else if (r === 'hall' && d.state !== 'leashed') rate = TUNE.stressLoose;
   else rate = TUNE.stressRest;
@@ -468,10 +480,12 @@ function updateStress(d, dt) {
     if (z === d || !present(z)) continue;
     if (z.state === 'zoom' && dist(z, d) < TUNE.contagionRange) rate += TUNE.contagion * (d.coned ? 0.5 : 1);
     if (z.id === 'golden' && isDog(d) && z.state !== 'zoom' && dist(z, d) < TUNE.goldenCalmRange) rate += TUNE.goldenCalmRate;
+    if (singing(z) && !covered(d) && dist(z, d) < BIRD.songRange) rate += BIRD.song;
   }
   if (d.cat) rate += catStress(d);
   else if (d.ham) rate += hamStress(d);
   else if (d.shell) rate += turtleStress(d);
+  else if (d.bird) rate += birdStress(d);
   else if (d.state !== 'station' && hamNear(d)) rate += HAM.excite;
   if (G.events.thunder > G.t) rate += r === GATE ? 12 : 4;
   if (rate > 0) rate *= TUNE.stressGain * (G.perks.calm ? 0.82 : 1) * d.excite * (d.calm ? 0.35 : 1) * G.cfg.stress;
@@ -587,6 +601,7 @@ function bump(d, p) {
   const dot = d.vx * nx + d.vy * ny;
   if (dot > 0) { d.vx -= 2 * dot * nx; d.vy -= 2 * dot * ny; }
   if (armsFull(p)) dropCat(p);
+  if (p.dog?.bird) takeOff(p.dog, true);
   if (p.dog) { p.dog.state = 'free'; p.dog.settle = 0.8; p.dog.goal = null; p.dog = null; }
   say(p.x, p.y - 26, p.item ? `Bonk! Dropped the ${ITEMS[p.item]}` : 'Bonk!');
   p.item = null; G.shake = 0.2;
@@ -596,7 +611,7 @@ function updateStation(d, dt) {
   const treat = G.treats.find(t => dist(t, d) < 68 && region(t) === q.room);
   if (treat) {
     G.treats.splice(G.treats.indexOf(treat), 1);
-    d.stress = Math.max(0, d.stress - TUNE.tableTreat); d.eat = 0.9; say(d.x, d.y - 20, d.cat ? 'Purrr...' : 'Good dog!', '#c8f7a6');
+    d.stress = Math.max(0, d.stress - TUNE.tableTreat); d.eat = 0.9; say(d.x, d.y - 20, d.cat ? 'Purrr...' : d.bird ? 'Chirp!' : 'Good dog!', '#c8f7a6');
   }
   d.eat = Math.max(0, d.eat - dt);
   if (!step || step.at !== q.kind) return;
@@ -623,6 +638,7 @@ function updateDog(d, dt) {
   if (d.cat) return updateCat(d, dt);
   if (d.ham) return updateHam(d, dt);
   if (d.shell) return updateTurtle(d, dt);
+  if (d.bird) return updateBird(d, dt);
   if (G.level.rain && region(d) === GATE && !d.wet) soak(d);
   updateMischief(d, dt);
   if (d.id === 'beagle' && !d.coned && (d.need || d.stress > 50 || d.state === 'zoom') && (d.barkIn -= dt) <= 0) {
@@ -657,7 +673,7 @@ function tripOn(p) {
   if (p.item !== 'mop' && G.puddles.some(q => dist(p, q) < q.r + 4)) return 'Splash!';
   const ahead = e => dist(p, e) < R * 2 && (e.x - p.x) * p.face.x + (e.y - p.y) * p.face.y > 0;
   return G.players.some(q => q !== p && ahead(q)) ||
-    G.dogs.some(d => d !== p.dog && present(d) && d.state !== 'station' && !onShelf(d) && !inTank(d) && ahead(d)) ? 'Oof!' : null;
+    G.dogs.some(d => d !== p.dog && present(d) && d.state !== 'station' && !d.bird && !onShelf(d) && !inTank(d) && ahead(d)) ? 'Oof!' : null;
 }
 function slip(p, word) {
   p.stun = TUNE.slipTime; p.slip = true; p.safe = TUNE.slipTime + TUNE.slipSafe; p.hold = null; p.work = null;
@@ -665,6 +681,7 @@ function slip(p, word) {
   say(p.x, p.y - 26, p.item ? `${word} Dropped the ${ITEMS[p.item]}` : `${word} Slipped`);
   p.item = null; G.stats.slips++;
   if (armsFull(p)) dropCat(p);
+  if (p.dog?.bird) takeOff(p.dog, true);
 }
 function updatePlayer(p, dt) {
   if (p.dog?.ham || p.dog?.shell) p.run = false; // careful, one is tiny and the other heavy
