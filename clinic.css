@@ -150,3 +150,12 @@ button.mini { margin:6px 0 0; padding:5px 10px; font-size:13px; border-width:2px
 .av-btn[aria-pressed=true] { background:var(--yellow); transform:translateY(-2px); box-shadow:0 5px var(--ink) }
 .online-lobby .avatar-row { grid-template-columns:repeat(4,1fr) }
 @media (max-width:760px) { .avatar-row { grid-template-columns:repeat(4,1fr) } }
+.setup { background:#e1f0e8; border-radius:14px; padding:10px 14px; margin:10px 0; text-align:left; font-weight:750; font-size:14px }
+.setup label { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap }
+.setup select { border:2px solid var(--ink); border-radius:8px; padding:4px; font:inherit; color:inherit; background:#fffaf0 }
+.setup small { display:block; margin:6px 0; font-size:13px; font-weight:550; line-height:1.35 }
+.setup summary { cursor:pointer; color:#175e58 }
+.perks { display:grid; grid-template-columns:repeat(2,1fr); gap:6px }
+#panel .perks button { padding:7px; margin:0; font-size:12px; border-radius:9px; box-shadow:none }
+.perks button:disabled { background:#fffaf0; color:#496962; cursor:default }
+.steps { flex-wrap:wrap }

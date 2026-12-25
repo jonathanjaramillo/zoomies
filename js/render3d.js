@@ -33,7 +33,25 @@ let winGlass = null;
 
 /* ---------- Building blocks ---------- */
 const matCache = {};
-const mat = c => matCache[c] ||= new THREE.MeshStandardMaterial({ color: c, roughness: 0.75 });
+// The clinic and yard share one floor texture. Apply storm light in world
+// space so the boundary stays at the outside wall as the camera moves.
+const whiteLight = new THREE.Vector3(1,1,1);
+const yardLight = { value: whiteLight.clone() };
+function weatherMaterial(options) {
+  const material = new THREE.MeshStandardMaterial(options);
+  material.onBeforeCompile = shader => {
+    shader.uniforms.yardLight = yardLight;
+    shader.vertexShader = 'varying float yardX;\n' + shader.vertexShader.replace(
+      '#include <project_vertex>',
+      '#include <project_vertex>\nyardX = (modelMatrix * vec4(transformed, 1.0)).x;');
+    shader.fragmentShader = 'varying float yardX; uniform vec3 yardLight;\n' + shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `outgoingLight *= mix(vec3(1.0), yardLight, smoothstep(${wx(627)}, ${wx(638)}, yardX));
+      #include <opaque_fragment>`);
+  };
+  return material;
+}
+const mat = c => matCache[c] ||= weatherMaterial({ color: c, roughness: 0.75 });
 const GEO = {
   ball: new THREE.SphereGeometry(1, 22, 16),
   cyl: new THREE.CylinderGeometry(1, 1, 1, 20),
@@ -103,7 +121,7 @@ function buildClinic() {
     let number = 0;
     for (const q of ROOMS) {
       const { x, y, w, kind } = q, cols = Math.round(w / 41), step = w / cols;
-      const tone = kind === 'kennel' ? (Math.round(x / 205) + !q.top) % 3 : { wash: 0, salon: 1, exam: 2, xray: 0, pharmacy: 1 }[kind];
+      const tone = kind === 'kennel' ? (Math.round(x / 205) + !q.top) % 3 : { wash: 0, salon: 1, exam: 2, surgery: 1, xray: 0, pharmacy: 1 }[kind];
       c.fillStyle = theme.rooms[tone]; c.fillRect(x, y, w, 185);
       if (theme.roomTile) theme.roomTile(c, x, y, w); else {
       c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 1.5; c.beginPath();
@@ -122,9 +140,9 @@ function buildClinic() {
         c.fillStyle=g; c.fillRect(-r,-r,r*2,r*2); c.restore();
       };
       if (kind === 'kennel') { shade(48,q.top?48:137,44); shade(166,q.top?48:137,21); }
-      for (const t of STATIONS) if (t.room === q.id) shade(t.x-x,56,38,1.55);
+      for (const t of STATIONS) if (t.room === q.id) shade(t.x-x,t.y-y+10,38,1.55);
       if (kind === 'pharmacy') shade(102,148,42,2.3);
-      c.translate(kind === 'kennel' ? 102 : w/2, kind === 'kennel' ? 94 : q.top ? 122 : 78);
+      c.translate(kind === 'kennel' ? 102 : w/2, kind === 'kennel' ? 94 : q.top ? 122 : kind === 'surgery' ? 51 : 78);
       c.fillStyle=theme.badges[tone];
       if (theme.badge) theme.badge(c,34,theme.badges[tone]); else { c.beginPath(); c.arc(0,0,34,0,7); c.fill(); }
       c.strokeStyle=theme.inlay[1];
@@ -150,7 +168,7 @@ function buildClinic() {
     c.fillStyle = theme.mat[1]; c.beginPath(); c.ellipse(49, 308, 14, 11, 0, 0, 7); c.fill();
     for (const [x, y] of [[33, 294], [43, 285], [55, 285], [65, 294]]) { c.beginPath(); c.arc(x, y, 5.5, 0, 7); c.fill(); }
   });
-  flat(W / U, H / U, 0, 0, 0, new THREE.MeshStandardMaterial({ map: floor, roughness: 0.85 }), clinic);
+  flat(W / U, H / U, 0, 0, 0, weatherMaterial({ map: floor, roughness: 0.85 }), clinic);
 
   const body = theme.wall, { cap, skirt } = theme;
   const wall = (x, y, w, h, tall) => {
@@ -266,7 +284,7 @@ function buildClinic() {
   stationViews = STATIONS.map(q => {
     const g = group(clinic, wx(q.x), 0, wz(q.y)), v = STATION_LOOKS[q.kind](g);
     v.since = 0; v.every = gap => v.since >= gap && !(v.since = 0);
-    glowPads.push({ q, at: [q.x, 88] });
+    glowPads.push({ q, at: [q.x, q.y + (q.y > 415 ? -42 : 42)] });
     return Object.assign(v, { q });
   });
   if (LAYOUT.supplies.length) buildPharmacy(clinic, glowPads);
@@ -539,7 +557,7 @@ function animateDog(v, d, speed, dt) {
   v.bark = Math.max(0, v.bark - dt);
   v.walk += dt * (zoom ? 21 : 3 + speed * 0.13);
   v.bow = damp(v.bow, stage === 2 && go < 0.4 ? 1 : 0, 10, dt);
-  v.sit = damp(v.sit, d.state === 'waiting' || (d.calm && still > 0.8 && !eat && !d.need && !d.wanted) ? 1 : 0, 8, dt);
+  v.sit = damp(v.sit, d.resist > 0 || d.state === 'waiting' || (d.calm && still > 0.8 && !eat && !d.need && !d.wanted) ? 1 : 0, 8, dt);
   const s = Math.sin(v.walk), c = Math.cos(v.walk), wag = Math.sin(clock * (stage || zoom ? 26 : 9) + d.phase);
 
   v.body.position.set(0, v.low + (zoom ? Math.max(0, s) * 0.24 * big : Math.abs(s) * 0.05 * go), 0);
@@ -561,6 +579,16 @@ function animateDog(v, d, speed, dt) {
     eat ? 0.75 + Math.sin(clock * 20) * 0.16 : v.bow * -0.55 + v.sit * 0.35 - v.bark * 1.1 + breathe,
     still > 0.8 && !stage && !eat ? Math.sin(clock * 0.9 + d.phase) * 0.35 : 0,
     d.need && still > 0.8 ? Math.sin(clock * 1.5 + d.phase) * 0.22 : 0);
+  if (d.splash > G.t) {
+    v.body.rotation.z += Math.sin(clock*38)*.27*big;
+    v.head.rotation.z += Math.sin(clock*38-.8)*.45*big;
+  }
+  if (d.dig > 0) {
+    v.body.rotation.x = .32;
+    v.head.rotation.x = .55;
+    v.legs[0].rotation.x = Math.sin(clock*18)*.85*big;
+    v.legs[1].rotation.x = -v.legs[0].rotation.x;
+  }
   v.head.position.y = eat ? 0.52 : 0.78;
   v.jaw.rotation.x = zoom || stage ? 0.38 : v.bark > 0 ? 0.6 : eat ? 0.2 + Math.sin(clock * 20) * 0.2 : 0.05;
   v.tongue.visible = zoom || stage > 0;
@@ -631,6 +659,7 @@ const CARE_ICONS = {
   BATH(c) { c.fillStyle = '#3f9fc4'; c.beginPath(); c.moveTo(0, -10); c.bezierCurveTo(4, -4, 7, 0, 7, 3); c.arc(0, 3, 7, 0, Math.PI); c.bezierCurveTo(-7, 0, -4, -4, 0, -10); c.fill(); },
   DRY(c) { c.strokeStyle = '#8a6cc4'; c.lineWidth = 2.6; c.lineCap = 'round'; for (const y of [-5, 0, 5]) { c.beginPath(); c.moveTo(-9, y); c.bezierCurveTo(-4, y - 5, 2, y + 5, 9, y - 1); c.stroke(); } },
   TRIM(c) { c.scale(0.45, 0.45); c.strokeStyle = '#d2553f'; ROOM_ICONS.salon(c); },
+  SURGERY(c) { c.scale(.46,.46); c.fillStyle='#228879'; ROOM_ICONS.surgery(c); },
   CHECKUP(c) { c.scale(0.48, 0.48); c.fillStyle = '#e94f64'; ROOM_ICONS.exam(c); },
   'X-RAY'(c) { c.scale(0.46, 0.46); c.fillStyle = '#3f8fb5'; ROOM_ICONS.xray(c); },
   PILLS(c) { c.scale(0.5, 0.5); c.fillStyle = '#e4694f'; ROOM_ICONS.pharmacy(c); },
@@ -703,6 +732,7 @@ function drawLabels() {
   ctx.clearRect(0, 0, viewW, viewH);
   if (mode === 'menu' || mode === 'ready') return;
   measureTickets();
+  drawShiftEffects();
   for (const q of G.counters) {
     const [x,y] = screen(q.x,q.y+23,0);
     const remaining = Math.ceil(stockPeriod-G.t%stockPeriod);
@@ -763,7 +793,75 @@ const rainDrops = Array.from({ length: 65 }, () => {
   return m;
 });
 rainGroup.visible = false;
+// The squirrel faces local +Z, like the dogs. Its root follows the same
+// ground target the dogs chase, with the bounding motion above that point.
+function buildSquirrel() {
+  const root = group(scene), body = group(root), head = group(body,0,.67,.32);
+  const tail = group(body,0,.32,-.28), feet = [];
+  const fur = '#ce622c', rust = '#a54322', cream = '#ffdfae', ink = '#38221e';
+  const oval = (parent, color, x,y,z, a,b,c, tilt=0) =>
+    part(parent,GEO.ball,color,[x,y,z],[a,b,c],[tilt,0,0]);
+  oval(body,fur,0,.38,0,.30,.32,.45,.32);
+  oval(body,cream,0,.34,.18,.24,.27,.32,.32);
+  oval(head,fur,0,0,0,.36,.32,.33);
+  oval(head,cream,0,-.09,.24,.25,.16,.16);
+  oval(head,ink,0,-.015,.397,.066,.05,.046);
+  for (const side of [-1,1]) {
+    const ear = group(head,side*.225,.245,-.06);
+    ear.rotation.z = -side*.26;
+    oval(ear,rust,0,0,0,.104,.18,.087);
+    oval(ear,'#f39a76',0,.01,.054,.068,.119,.046);
+    oval(head,ink,side*.201,.043,.259,.065,.084,.057);
+    oval(head,'#fffaf0',side*.21,.078,.303,.022,.022,.017);
+    oval(body,fur,side*.195,.275,-.18,.164,.212,.215);
+    for (const front of [false,true]) {
+      const foot = group(body,side*.18,.2,front ? .25 : -.23);
+      oval(foot,rust,0,-.1,.025,.095,.095,.15);
+      feet.push(foot);
+    }
+  }
+  // Overlapping lobes form a curled brush with a pale tip.
+  oval(tail,rust,0,.19,-.22,.19,.36,.19,-.78);
+  oval(tail,fur,0,.55,-.49,.30,.52,.32,-.24);
+  oval(tail,'#ed843a',0,.91,-.40,.31,.335,.40,.32);
+  oval(tail,cream,0,.94,-.13,.205,.215,.25,.62);
+  root.visible = false;
+  root.scale.setScalar(0.6);
+  return {root,body,head,tail,feet};
+}
+const squirrelView = buildSquirrel(), holeViews = [];
+function updateYardViews() {
+  const {root,body,head,tail,feet} = squirrelView;
+  root.visible = mode !== 'menu' && G.events.squirrel > G.t;
+  if (root.visible) {
+    const pos = squirrelPosition(), t = G.t, phase = t*21;
+    const motion = calmMotion.matches ? 0 : 1;
+    root.position.set(wx(pos.x),0,wz(pos.y));
+    root.rotation.y = Math.atan2(220*Math.cos(2*t),145*Math.cos(t));
+    body.position.y = motion*.19*Math.max(0,Math.sin(phase));
+    body.rotation.x = motion*.12*Math.cos(phase);
+    head.rotation.x = -.18-body.rotation.x*.6;
+    tail.rotation.x = motion*.18*Math.sin(phase-.9);
+    tail.rotation.z = .18+motion*.13*Math.sin(8*t);
+    feet.forEach((foot,i) => foot.rotation.x = motion*(i%2?1:-1)*.75*Math.cos(phase));
+  }
+  while (holeViews.length < G.events.holes.length) {
+    const hole = group(scene);
+    part(hole,GEO.ball,'#51352b',[0,.022,0],[.44,.032,.36]);
+    for (let i=0;i<10;i++) {
+      const a = i*Math.PI/5;
+      part(hole,GEO.ball,i%2?'#ac7044':'#925736',[.43*Math.cos(a),.04,.35*Math.sin(a)],[.15,.09,.13]);
+    }
+    holeViews.push(hole);
+  }
+  holeViews.forEach((v,i) => {
+    const h = G.events.holes[i];
+    v.visible = !!h && mode !== 'menu';
+    if (h) v.position.set(wx(h.x),0,wz(h.y));
+  });
+}
 function updateAtmosphere(dt) {
+  updateYardViews();
   const night = mode !== 'menu' && !!G.level.night;
   const rain = mode !== 'menu' && !!G.level.rain;
   const light = night ? theme.night : theme.light;
@@ -773,6 +871,15 @@ function updateAtmosphere(dt) {
   for (const l of nightLamps) l.intensity = light.lamps;
   if (winGlass) { winGlass.color.set(light.glass); winGlass.emissive.set(light.glow); winGlass.emissiveIntensity = light.glowPower; }
   if (theme.tick && !calmMotion.matches) theme.tick(dt);
+  const remaining = G.events.thunder - G.t;
+  if (mode !== 'menu' && mode !== 'ready' && remaining > 0) {
+    const elapsed = THUNDER_SECONDS - remaining;
+    const pulse = at => Math.max(0, 1 - Math.abs(elapsed - at) / .22);
+    const flash = calmMotion.matches ? 0 : pulse(.62) + .75*pulse(2.75);
+    const strength = Math.min(1, elapsed / .35, remaining / .65);
+    yardLight.value.set(.33 + flash, .44 + flash*1.1, .66 + flash*1.25)
+      .lerp(whiteLight, 1 - strength);
+  } else yardLight.value.copy(whiteLight);
   rainGroup.visible = rain;
   if (rain && !calmMotion.matches) {
     for (const r of rainDrops) {
@@ -943,7 +1050,9 @@ function draw(realDt = 1 / 60) {
     const fid = f.id ?? f;
     if (seenFloats.has(fid)) continue;
     seenFloats.add(fid);
-    if (/^Splash/.test(f.text)) burst(f.x, f.y + 26, ['#7ed3ec', '#d8f3fa'], 14, GEO.ball, 0.2, 0.13);
+    if (/^SHAKE/.test(f.text)) burst(f.x,f.y,['#75deff','#d8f3fa'],22,GEO.ball,.76,.12);
+    else if (/^Dug a hole/.test(f.text)) burst(f.x,f.y,['#925736','#ac7044'],10,GEO.ball,.15,.1);
+    else if (/^Splash/.test(f.text)) burst(f.x, f.y + 26, ['#7ed3ec', '#d8f3fa'], 14, GEO.ball, 0.2, 0.13);
     else if (/POP|Bonk|^Oof/.test(f.text)) burst(f.x, f.y, ['#ffd84d', '#ffffff'], 12);
     else if (/ZOOMIES|Mailman/.test(f.text)) burst(f.x, f.y, ['#ffd84d', '#ff7a4d', '#ffffff'], 18, GEO.ball, 0.4, 0.18);
     else if (/Good dog|All better|Coned/.test(f.text)) burst(f.x, f.y + 20, ['#ff6f8b', '#ff9db0'], 7, HEART, 1.3, 0.15);

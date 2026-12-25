@@ -119,8 +119,8 @@ const netCoop = (() => {
   function packState() {
     if (!G) return null;
     return {
-      t: 'snap', gid: gameId, m: mode, li: levelIndex,
-      gt: G.t, sc: G.score, sh: G.shake, sec: G.seconds,
+      t: 'snap', gid: gameId, seed: G.rosterSeed, m: mode, li: levelIndex,
+      rain: !!G.level.rain, perks:G.perks, events: G.events, gt: G.t, sc: G.score, sh: G.shake, sec: G.seconds,
       doors: DOORS.map(d => [d.state, d.push]),
       players: G.players.map(p => ({
         x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10,
@@ -131,7 +131,7 @@ const netCoop = (() => {
       })),
       dogs: G.dogs.map(d => ({
         x: Math.round(d.x * 10) / 10, y: Math.round(d.y * 10) / 10,
-        s: d.state, stp: d.step, pr: d.prog, md: d.med,
+        extra: dogSnapshot(d), s: d.state, stp: d.step, pr: d.prog, md: d.med,
         qn: d.station ? d.station.i : -1, w: d.wet ? 1 : 0,
         u: d.urgent ? 1 : 0, tu: d.triageUntil, cn: d.coned ? 1 : 0,
         str: Math.round(d.stress * 10) / 10, nd: d.need, wn: d.wanted ? 1 : 0,
@@ -151,16 +151,16 @@ const netCoop = (() => {
   function applyState(s) {
     if (s.gid !== clientGameId || !G || G.players.length < 2 || levelIndex !== s.li) {
       clientGameId = s.gid;
-      newGame(2, s.li, true);
+      newGame(2, s.li, true, s.seed);
     }
     const prevMode = mode;
     mode = s.m;
-    G.t = s.gt; G.score = s.sc; G.shake = s.sh; G.seconds = s.sec;
+    G.level.rain = s.rain; G.perks = s.perks; G.events = s.events; G.t = s.gt; G.score = s.sc; G.shake = s.sh; G.seconds = s.sec;
     s.doors.forEach(([st, pu], i) => { if (DOORS[i]) { DOORS[i].state = st; DOORS[i].push = pu; } });
     for (const q of STATIONS) q.dog = null;
     s.dogs.forEach((sd, i) => {
       const d = G.dogs[i]; if (!d) return;
-      d.x = sd.x; d.y = sd.y; d.state = sd.s; d.step = sd.stp; d.prog = sd.pr; d.med = sd.md;
+      Object.assign(d, sd.extra); d.x = sd.x; d.y = sd.y; d.state = sd.s; d.step = sd.stp; d.prog = sd.pr; d.med = sd.md;
       d.station = sd.qn >= 0 ? STATIONS[sd.qn] : null;
       if (d.station) d.station.dog = d;
       d.wet = !!sd.w; d.urgent = !!sd.u; d.triageUntil = sd.tu; d.coned = !!sd.cn;

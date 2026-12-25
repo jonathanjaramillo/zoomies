@@ -18,8 +18,8 @@ const LAYOUTS = {
     stations: [['tub', 62], ['dryer', 172], ['trim', 282], ['exam', 414], ['xray', 550]], supplies: [['pill', 42], ['shot', 102], ['wrap', 162]] },
   er: { sign: 'EMERGENCY ER', awning: '#c93434', binX: 345, mop: { x: 565, y: 212 }, passThrough: { x: 202, y: 415 },
     rooms: [{ x: 0, w: 205, top: true, kind: 'wash' }, { x: 205, w: 215, top: true, kind: 'exam' }, { x: 420, w: 200, top: true, kind: 'xray' },
-      { x: 0, w: 245, top: false, kind: 'pharmacy' }, { x: 245, w: 185, top: false, kind: 'kennel' }, { x: 430, w: 190, top: false, kind: 'kennel' }],
-    stations: [['tub', 56], ['dryer', 150], ['exam', 262], ['exam', 366], ['xray', 520]],
+      { x: 0, w: 245, top: false, kind: 'pharmacy' }, { x: 245, w: 185, top: false, kind: 'kennel' }, { x: 430, w: 190, top: false, kind: 'surgery' }],
+    stations: [['tub', 56], ['dryer', 150], ['exam', 262], ['exam', 366], ['xray', 520], ['surgery', 525, 541]],
     supplies: [['pill', 38], ['shot', 92], ['wrap', 146], ['cone', 200]] },
 };
 
@@ -52,6 +52,7 @@ const BREEDS = {
 /* ---------- Grooming and vet steps ----------
    hand: a player holds "use" for this many seconds. auto: the machine does it alone. */
 const STEPS = {
+  surgery: { at: 'surgery', label: 'Surgery', verb: 'operate', hand: 5, points: 65, done: 'Surgery complete' },
   bath: { at: 'tub',   label: 'Bath',    verb: 'wash',    hand: 3.2, points: 30, done: 'Squeaky clean' },
   dry:  { at: 'dryer', label: 'Dry',     auto: 6,         points: 20, done: 'Dry' },
   trim: { at: 'trim',  label: 'Trim',    verb: 'trim',    hand: 3.2, points: 35, done: 'Looking sharp' },
@@ -78,7 +79,7 @@ const LEVELS = [
     one: { seconds: 180, stress: 1, work: 1.15, dogs: [board('husky', 0), board('dachshund', 7), board('terrier', 15)], pickups: [120, 133, 146], stars: [375, 650, 850] },
     two: { seconds: 180, stress: 1.15, work: 1, dogs: [board('husky', 0), board('dachshund', 4), board('shepherd', 9), board('corgi', 16)], pickups: [115, 125, 135, 145], stars: [525, 925, 1200] } },
   { wing: 'Boarding', name: 'Howl night', layout: 'boarding', night: true, blurb: 'More dogs than hands.',
-    tips: ['Zoomies spread, so keep excited dogs away from calm ones.', 'A dog that burns off its zoomies in the yard stays calm all day.', 'Two players can corner a zooming dog without a treat.'],
+    tips: ['Zoomies spread, so keep excited dogs away from calm ones.', 'Burning off zoomies slows stress gain. Bring dogs back inside before they get restless.', 'Two players can corner a zooming dog without a treat.'],
     one: { seconds: 200, stress: 1, work: 1.15, dogs: [board('husky', 0), board('corgi', 8), board('terrier', 18), board('beagle', 30)], pickups: [125, 140, 153, 166], stars: [500, 850, 1125] },
     two: { seconds: 200, stress: 1.2, work: 1, dogs: [board('husky', 0), board('terrier', 4), board('beagle', 9), board('corgi', 16), board('husky', 24, 1), board('terrier', 34, 1)], pickups: [115, 126, 137, 148, 159, 168], stars: [775, 1325, 1725] } },
   { wing: 'Grooming', name: 'Bath day', layout: 'salon', blurb: 'Muddy paws in, clean paws out.',
@@ -138,10 +139,10 @@ LEVELS.push(
       'Use the <b>pass-through counter</b> on the pharmacy wall to hand supplies into the hall without opening the door.',
       'Grab the <b>mop</b> by the yard gate to wipe up slippery puddles. <b>Cones</b> quiet barking dogs too!'],
     one: { seconds: 190, stress: 1.0, work: 1.15, dogs: [
-      urgent('dachshund', 0, 'exam med'), care('golden', 16, 'bath dry'), urgent('shepherd', 36, 'exam cone'),
+      urgent('dachshund', 0, 'exam xray med'), care('golden', 16, 'bath dry'), urgent('shepherd', 36, 'surgery cone'),
       care('poodle', 62, 'bath dry exam med'), board('chihuahua', 88, 1)], pickups: [152], stars: [625, 1050, 1400] },
     two: { seconds: 180, stress: 1.15, work: 1, dogs: [
-      urgent('dachshund', 0, 'exam med'), care('golden', 6, 'bath dry'), urgent('shepherd', 18, 'exam cone'),
+      urgent('dachshund', 0, 'exam med'), care('golden', 6, 'bath dry'), urgent('shepherd', 18, 'surgery cone'),
       care('poodle', 34, 'bath dry exam med'), urgent('terrier', 54, 'exam xray med'),
       board('golden', 72, 1)], pickups: [142], stars: [825, 1375, 1800] } },
   { wing: 'Emergency', name: 'Stormy shift', layout: 'er', rain: true, mailman: true, callTime: 16,

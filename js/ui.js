@@ -19,6 +19,10 @@ function statusOf(d) {
   if (d.state === 'away') return `Arrives in ${Math.ceil(d.arriveAt-G.t)}s`;
   if (d.state === 'home') return 'Went home';
   if (d.state === 'zoom') return 'ZOOMIES!';
+  if (d.resist > 0) return 'Stubborn! Treat or wait';
+  if (d.dig > 0) return 'Digging! Leash now';
+  if (d.state === 'free' && d.outside >= (G.perks.fence ? 18 : 10)) return 'Bring inside!';
+  if (d.diagnosis) return d.diagnosis + ' → Surgery';
   if (d.wanted) return d.state === 'station' ? 'All done! Owner is here' : 'Owner waiting at front door';
   const key = nextStep(d);
   if (d.state === 'station') {
@@ -33,11 +37,11 @@ function statusOf(d) {
   if (d.stress >= TUNE.wiggleAt) return 'Wiggling';
   if (d.state === 'free' && region(d) === 'hall') return 'Loose in the hallway';
   if (key) return d.wet ? 'Dripping wet!' : `Next: ${STEPS[key].label}`;
-  return d.calm ? 'Calm for the day' : 'Content';
+  return d.calm ? 'Calmer after play' : 'Content';
 }
 function drawHud() {
   document.body.classList.toggle('in-menu', mode === 'menu');
-  if (ticketsFor !== G) buildTickets();
+  if (ticketsFor !== G || G.dogs.some((d,i) => chips[i].length !== d.plan.length)) buildTickets();
   const left = Math.max(0, Math.ceil(G.seconds - G.t));
   clockEl.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
   clockEl.classList.toggle('late', left <= 30);
@@ -211,6 +215,7 @@ function showIntro(n, i) {
   panel.innerHTML = `<p class="wing">${l.wing} · Level ${i + 1} · ${n > 1 ? 'Online co-op' : 'Solo'}</p><h1>${l.name}</h1><p>${l.blurb}</p>
     <ul>${l.tips.map(t => `<li>${tip(t)}</li>`).join('')}</ul>
     ${l.callTime ? '<p class="callTip"><b>★ Priority calls</b> · Finish the highlighted task in time for 20 points and −10 stress for every dog outside zoomies. No penalty for skipping.</p>' : ''}
+    ${shiftOptions(n,l)}
     <p class="goals">${c.stars.map((g, k) => `<span>${starRow(k + 1)}${g}</span>`).join('')}</p>
     <button data-start>Start shift</button><button data-levels class="second">Levels</button>`;
   overlay.hidden = false;
@@ -267,6 +272,17 @@ panel.addEventListener('click', async e => {
   const b = e.target.closest('button');
   if (!b) return;
   b.blur();
+  if (b.dataset.buy) {
+    const id = b.dataset.buy;
+    if (!UPGRADES[id] || G.perks[id] || availableStars(playerCount)<1) return;
+    G.perks[id] = true;
+    progress[playerCount].upgrades = {...G.perks};
+    try { localStorage.setItem(SAVE,JSON.stringify(progress)); } catch {}
+    shiftChoice = panel.querySelector('#modifier').value;
+    panel.querySelector('.setup').outerHTML = shiftOptions(playerCount,G.level);
+    panel.querySelector('.setup details').open = true;
+    return;
+  }
   if (b.dataset.avatar !== undefined) {
     chosenAvatar = +b.dataset.avatar;
     try { localStorage.setItem('zoomies-er-avatar', String(chosenAvatar)); } catch {}
@@ -323,7 +339,8 @@ panel.addEventListener('click', async e => {
   if (b.dataset.level) return showIntro(playerCount, +b.dataset.level);
   if (b.hasAttribute('data-levels')) return showLevels();
   if (b.hasAttribute('data-start')) {
-    mode = 'play'; held.clear(); overlay.hidden = true;
+    shiftChoice = panel.querySelector('#modifier').value;
+    newGame(playerCount,levelIndex,false,G.rosterSeed);
     if (netCoop.isOnline && netCoop.role === 'host') netCoop.pushSnapshot(true);
     return;
   }

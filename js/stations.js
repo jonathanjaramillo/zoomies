@@ -190,3 +190,18 @@ const ROOM_ICONS = {
   xray(c) { c.rotate(-0.5); c.beginPath(); c.roundRect(-14, -5, 28, 10, 3); for (const x of [-15, 15]) for (const y of [-6, 6]) { c.moveTo(x, y); c.arc(x, y, 7.5, 0, 7); } c.fill(); },
   pharmacy(c) { c.rotate(-0.7); c.beginPath(); c.roundRect(-20, -9, 40, 18, 9); c.fill(); c.fillStyle = '#ffcf53'; c.beginPath(); c.roundRect(0, -9, 20, 18, [0, 9, 9, 0]); c.fill(); },
 };
+
+ROOM_ICONS.surgery = c => {
+  c.font = '900 13px system-ui';
+  c.fillText('SURGERY',0,0);
+};
+STATION_LOOKS.surgery = g => {
+  tableBase(g, '#198979');
+  box(g, CARE.steel, .07, 1.9, .07, [-.92,1,-.46]);
+  box(g, CARE.cream, .85,.09,.48, [-.57,1.94,-.46],.04);
+  box(g, '#254253', .68,.46,.1, [.78,1.08,-.46],.04);
+  const light = lamp('#57ebb5');
+  box(g, light,.48,.05,.03,[.78,1.08,-.39]);
+  box(g, light,.06,.29,.03,[.78,1.08,-.39]);
+  return {lift:.6, tick(q,d,busy) { light.emissiveIntensity = busy ? 1+Math.sin(clock*7) : .2; }};
+};
