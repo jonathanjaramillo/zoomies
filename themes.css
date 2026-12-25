@@ -1,0 +1,18 @@
+/* Each wing has its own look on screen too. The places themselves are in js/themes.js. */
+body:not(.in-menu)[data-wing=Grooming] { --ink:#5a2a48; --paper:#fff7f8; --teal:#b23c72; --yellow:#ffc2d6; --red:#ee8fb2 }
+body:not(.in-menu)[data-wing="Vet office"] { --ink:#173f6b; --paper:#fbfeff; --teal:#1f7fa8; --yellow:#ffd766; --red:#2c7fc0 }
+body:not(.in-menu)[data-wing=Emergency] { --ink:#1c2233; --paper:#f4f6f9; --teal:#c93434; --yellow:#ffc54a; --red:#c93434 }
+body:not(.in-menu)[data-wing=Grooming] #stage:after { background:radial-gradient(ellipse at center,transparent 58%,#7a335c33) }
+body:not(.in-menu)[data-wing="Vet office"] #stage:after { background:radial-gradient(ellipse at center,transparent 60%,#0f4f7a30) }
+body:not(.in-menu)[data-wing=Emergency] #stage:after { background:radial-gradient(ellipse at center,transparent 50%,#14162e66) }
+body:not(.in-menu) .wing { color:var(--teal) }
+
+/* The level list previews each place */
+.wings section { background:linear-gradient(#bfe3a8,#8fcf9a); border:2px solid #203e4622 }
+.wings section[data-wing=Grooming] { background:linear-gradient(#ffdbe7,#e9c3ee) }
+.wings section[data-wing="Vet office"] { background:linear-gradient(#a5e3ee 55%,#f3dfae 55.5%) }
+.wings section[data-wing=Emergency] { background:linear-gradient(#6a689b,#c98a86) }
+.wings section[data-wing=Emergency] h2 { color:#fff }
+.wings section[data-wing=Boarding] .num { background:#398e89 }
+.wings section[data-wing=Grooming] .num { background:#c04a80; box-shadow:inset 0 0 0 3px #c04a80,inset 0 0 0 4.5px #fff8e6ba }
+.wings section[data-wing="Vet office"] .num { background:#1f6fae; box-shadow:inset 0 0 0 3px #1f6fae,inset 0 0 0 4.5px #fff8e6ba }
