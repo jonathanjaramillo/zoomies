@@ -123,7 +123,7 @@ const gameSound = (() => {
       const old = players[i];
       if (p.dog !== old.dog && (p.dog || old.dog)) effect('clip',.3);
       if (p.treatCd > (old.cd || 0)) effect('toss');
-      if (p.stun > (old.stun || 0)) effect('bonk',.65);
+      if (p.stun > (old.stun || 0)) effect(p.slip ? 'skid' : 'bonk',.65);
       Object.assign(old,{dog:p.dog,cd:p.treatCd,stun:p.stun});
     });
     let walking = false, running = false;

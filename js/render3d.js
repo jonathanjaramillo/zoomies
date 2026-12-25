@@ -478,7 +478,7 @@ function animatePerson(v, speed, dt, o) {
   v.walk += speed * dt * 0.085;
   const go = Math.min(1, speed / 120), s = Math.sin(v.walk), idle = Math.sin(clock * 2.4 + (o.phase || 0));
   v.body.position.y = Math.abs(s) * 0.09 * go;
-  v.body.rotation.set(0.14 * go, 0, s * 0.07 * go);
+  v.body.rotation.set((o.run ? 0.32 : 0.14) * go, 0, s * 0.07 * go);
   v.body.scale.set(1 - idle * 0.012, 1 + idle * 0.018, 1 - idle * 0.012);
   v.head.rotation.set(-0.08 * go, 0, -s * 0.05 * go);
   v.feet.forEach((f, i) => {
@@ -498,7 +498,10 @@ function animatePerson(v, speed, dt, o) {
     if (o.stun) to = [side * 0.55, 0.85, 0];
     h.position.set(damp(h.position.x, to[0], 22, dt), damp(h.position.y, to[1], 22, dt), damp(h.position.z, to[2], 22, dt));
   });
-  if (o.stun) { v.body.rotation.x = -0.35; v.body.rotation.z = Math.sin(clock * 16) * 0.16; }
+  v.fall = damp(v.fall || 0, o.stun && o.slip ? 1 : 0, 15, dt); // flat on their back, then up again
+  if (o.stun && !o.slip) { v.body.rotation.x = -0.35; v.body.rotation.z = Math.sin(clock * 16) * 0.16; }
+  if (v.fall > 0.01) { v.body.rotation.x += (-1.4 - v.body.rotation.x) * v.fall; v.body.position.y += 0.34 * v.fall; }
+  if (o.run && go > 0.5 && dt && (v.dust = (v.dust || 0) - dt) <= 0) { v.dust = 0.09; burst(v.px, v.py, ['#fff8ea', '#eadfc8'], 1, GEO.ball, 0.1, 0.12); }
   v.stars.visible = !!o.stun; v.stars.rotation.y = clock * 6;
   for (const kind in v.items) v.items[kind].visible = o.item === kind;
 }
@@ -610,9 +613,8 @@ const CARE_ICONS = {
   CONE(c) { c.fillStyle = '#7ccfe0'; c.strokeStyle = '#3f8fb5'; c.lineWidth = 2; c.beginPath(); c.moveTo(-9, -6); c.lineTo(9, -6); c.lineTo(5, 7); c.lineTo(-5, 7); c.closePath(); c.fill(); c.stroke(); },
 };
 const careLabel = d => { const key = nextStep(d); return key === 'med' ? { pill: 'PILLS', shot: 'SHOT', wrap: 'BANDAGE' }[d.med] : key && STEPS[key].label.toUpperCase(); };
-const PROMPT_KEYS = [{ use: 'E', leash: 'Q' }, { use: '.', leash: ',' }];
-const PAD_KEYS = [{ use: 'A', leash: 'X' }, { use: 'A', leash: 'X' }];
-const padActive = [false, false];
+const PROMPT_KEYS = { use: 'E', leash: 'Q', treat: 'F' }, PAD_KEYS = { use: 'A', leash: 'X', treat: 'B' };
+let padActive = false; // true while this player is using a gamepad
 // What the nearest station or counter would do for this player, as [key, words].
 function promptFor(p) {
   const q = nearestStation(p), d = q && q.dog;
@@ -635,13 +637,10 @@ function promptFor(p) {
   return s && s !== BIN ? ['use', p.item === s.kind ? 'Put back' : `Take ${ITEMS[s.kind]}`] : null;
 }
 function drawPrompt(p) {
-  if (typeof netCoop !== 'undefined' && netCoop.isOnline) {
-    if ((netCoop.role === 'host' && p.i !== 0) || (netCoop.role === 'client' && p.i !== 1)) return;
-  }
+  if (p.i !== (netCoop.role === 'client' ? 1 : 0)) return; // hints are only for whoever is at this screen
   const hint = p.stun > 0 ? null : promptFor(p);
   if (!hint) return;
-  const keySlot = typeof netCoop !== 'undefined' && netCoop.isOnline && netCoop.role === 'client' ? 0 : p.i;
-  const key = (padActive[keySlot] ? PAD_KEYS : PROMPT_KEYS)[keySlot][hint[0]], low = p.y > 480, [x, y0] = screen(p.x, p.y, low ? 2.1 : 0), y = y0 + (low ? -14 : 34);
+  const key = (padActive ? PAD_KEYS : PROMPT_KEYS)[hint[0]], low = p.y > 480, [x, y0] = screen(p.x, p.y, low ? 2.1 : 0), y = y0 + (low ? -14 : 34);
   ctx.font = font(13); ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
   const w = ctx.measureText(hint[1]).width + 40;
   pill(x, y, w + 4, 28, '#203e46'); pill(x, y, w, 24, '#fff8e6');
@@ -841,7 +840,7 @@ function draw(realDt = 1 / 60) {
     if (p.treatCd > v.lastCd) v.throwT = 0.28;
     v.lastCd = p.treatCd;
     v.root.visible = mode !== 'menu';
-    animatePerson(v, p.stun > 0 ? 0 : speed, dt, { item: p.item, work: p.work, stun: p.stun > 0, leash: p.dog, reach: p.hold && p.hold.door.state === 'closed', phase: i });
+    animatePerson(v, p.stun > 0 ? 0 : speed, dt, { item: p.item, work: p.work, stun: p.stun > 0, slip: p.slip, run: p.run && !p.stun, leash: p.dog, reach: p.hold && p.hold.door.state === 'closed', phase: i });
   });
 
   G.dogs.forEach((d, i) => {
@@ -894,7 +893,8 @@ function draw(realDt = 1 / 60) {
     const fid = f.id ?? f;
     if (seenFloats.has(fid)) continue;
     seenFloats.add(fid);
-    if (/POP|Bonk/.test(f.text)) burst(f.x, f.y, ['#ffd84d', '#ffffff'], 12);
+    if (/^Splash/.test(f.text)) burst(f.x, f.y + 26, ['#7ed3ec', '#d8f3fa'], 14, GEO.ball, 0.2, 0.13);
+    else if (/POP|Bonk|^Oof/.test(f.text)) burst(f.x, f.y, ['#ffd84d', '#ffffff'], 12);
     else if (/ZOOMIES|Mailman/.test(f.text)) burst(f.x, f.y, ['#ffd84d', '#ff7a4d', '#ffffff'], 18, GEO.ball, 0.4, 0.18);
     else if (/Good dog|All better|Coned/.test(f.text)) burst(f.x, f.y + 20, ['#ff6f8b', '#ff9db0'], 7, HEART, 1.3, 0.15);
     else if (/Squeaky|^Dry |sharp|Checked|X-ray clear|Clean|Triage/.test(f.text)) burst(f.x, f.y + 20, ['#ffd84d', '#ffffff', '#8fe0d6'], 14, GEO.ball, 1.2, 0.12);

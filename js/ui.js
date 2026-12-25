@@ -60,7 +60,6 @@ function drawHud() {
     chips[i].forEach((c, k) => { c.className = k < d.step ? 'did' : k === d.step ? 'now' : ''; });
   });
 }
-const startButtons = '<button data-n="1">1 player</button><button data-n="2">2 players</button>';
 
 /* ---------- Progress: best score and stars per level, kept apart for one and two players ---------- */
 const SAVE = 'zoomies-er-progress';
@@ -89,16 +88,16 @@ function showMenu() {
     <div class="paws" aria-hidden="true"><svg viewBox="0 0 100 80" width="64" fill="currentColor"><ellipse cx="50" cy="57" rx="28" ry="21"/><ellipse cx="14" cy="33" rx="10" ry="14" transform="rotate(-28 14 33)"/><ellipse cx="36" cy="16" rx="10" ry="14"/><ellipse cx="64" cy="16" rx="10" ry="14"/><ellipse cx="86" cy="33" rx="10" ry="14" transform="rotate(28 86 33)"/></svg></div>
     <h1>Zoomies <em>ER</em></h1>
     <p>Board them. Bathe them. Patch them up.<br>Just don't let them get the zoomies!</p>
-    ${startButtons}<button data-online class="online-btn">Online co-op</button><button data-guide>How to play</button></div>`;
+    <button data-solo>Play solo</button><button data-online class="online-btn">Online co-op</button><button data-guide>How to play</button></div>`;
   overlay.hidden = false;
 }
-function showLevels(n) {
+function showLevels() {
   if (mode !== 'menu') attract();
-  playerCount = netCoop.isOnline ? 2 : n;
+  playerCount = netCoop.isOnline ? 2 : 1;
   const wings = [...new Set(LEVELS.map(l => l.wing))];
   const switcher = netCoop.isOnline
     ? `<div class="net-pill">Online · P1 Host <button data-disconnect class="mini">Disconnect</button></div>`
-    : `<div class="switch" role="group" aria-label="Players">${[1, 2].map(k => `<button data-n="${k}" aria-pressed="${k === playerCount}">${k} player${k > 1 ? 's' : ''}</button>`).join('')}</div>`;
+    : '';
   panel.innerHTML = `<div class="levels">
     <div class="levels-top"><h1>Pick a shift</h1>${switcher}</div>
     <div class="wings">${wings.map(wing => `<section data-wing="${wing}"><h2>${wing}</h2>${LEVELS.map((l, i) => {
@@ -113,18 +112,10 @@ function showLevels(n) {
 function showOnlineLobby() {
   if (mode !== 'menu') attract();
   panel.innerHTML = `<div class="online-lobby">
-    <p class="wing">Peer-to-Peer · No server required</p>
+    <p class="wing">Two players, two computers</p>
     <h1>Online Co-op</h1>
-    <p>Play 2-player co-op over the internet with an invite code, or test instantly across two browser tabs.</p>
+    <p>Two players, each on their own computer. One hosts and sends an invite code, the other joins and sends a reply code back.</p>
     <div class="online-box">
-      <h3>Quick 2-Tab Test (Same Browser)</h3>
-      <div class="online-row">
-        <button data-tab-host>Host (This Browser)</button>
-        <button data-tab-join class="second">Join (This Browser)</button>
-      </div>
-    </div>
-    <div class="online-box">
-      <h3>Play Over the Internet (WebRTC)</h3>
       <div class="online-row">
         <button data-rtc-host>Host Online</button>
         <button data-rtc-join class="second">Join Online</button>
@@ -141,7 +132,7 @@ function showClientWaiting(msg = 'Waiting for Host to pick a shift...') {
     <p class="wing">Online Co-op · Player 2</p>
     <h1>Connected!</h1>
     <p>${msg}</p>
-    <p>You can use <b>WASD + Q/E/F</b>, <b>Arrows + ,/./ /</b>, or a <b>Gamepad</b>.</p>
+    <p>Move with <b>WASD</b> or the <b>arrows</b>, hold <b>Shift</b> to run, and use <b>Q E F</b> or <b>Z X C</b>. Gamepads work too.</p>
     <button data-disconnect class="second">Disconnect</button>
   </div>`;
   overlay.hidden = false;
@@ -151,7 +142,7 @@ function syncClientOverlay() {
   if (mode === 'play') { overlay.hidden = true; return; }
   if (mode === 'menu') return showClientWaiting();
   if (mode === 'ready') {
-    const l = LEVELS[levelIndex], c = G.cfg, tip = t => t.replace(/\{(\w+)\}/g, (_, k) => keyFor(1, k));
+    const l = LEVELS[levelIndex], c = G.cfg, tip = t => t.replace(/\{(\w+)\}/g, (_, k) => keyFor(k));
     panel.innerHTML = `<p class="wing">${l.wing} · Level ${levelIndex + 1} · Online Co-op (P2)</p><h1>${l.name}</h1><p>${l.blurb}</p>
       <ul>${l.tips.map(t => `<li>${tip(t)}</li>`).join('')}</ul>
       <p class="net-status">Waiting for Host to start the shift...</p>
@@ -180,7 +171,7 @@ netCoop.setOnStatus(info => {
   if (info.status === netStatusShown) return; // ping replies repeat "connected": only a change may switch screens
   netStatusShown = info.status;
   if (info.status === 'connected') {
-    if (info.role === 'host') showLevels(2);
+    if (info.role === 'host') showLevels();
     else if (info.role === 'client') showClientWaiting();
   } else if (info.status === 'disconnected') {
     mode = 'menu';
@@ -188,12 +179,12 @@ netCoop.setOnStatus(info => {
     overlay.hidden = false;
   }
 });
-const keyFor = (n, k) => { const cap = i => `<kbd>${PROMPT_KEYS[i][k]}</kbd>`; return n === 1 ? cap(0) : `${cap(0)}/${cap(1)}`; };
+const keyFor = k => `<kbd>${(padActive ? PAD_KEYS : PROMPT_KEYS)[k]}</kbd>`;
 function showIntro(n, i) {
   newGame(n, i); mode = 'ready';
   if (netCoop.isOnline && netCoop.role === 'host') netCoop.pushSnapshot(true);
-  const l = LEVELS[i], c = G.cfg, tip = t => t.replace(/\{(\w+)\}/g, (_, k) => keyFor(n, k));
-  panel.innerHTML = `<p class="wing">${l.wing} · Level ${i + 1} · ${n} player${n > 1 ? 's' : ''}</p><h1>${l.name}</h1><p>${l.blurb}</p>
+  const l = LEVELS[i], c = G.cfg, tip = t => t.replace(/\{(\w+)\}/g, (_, k) => keyFor(k));
+  panel.innerHTML = `<p class="wing">${l.wing} · Level ${i + 1} · ${n > 1 ? 'Online co-op' : 'Solo'}</p><h1>${l.name}</h1><p>${l.blurb}</p>
     <ul>${l.tips.map(t => `<li>${tip(t)}</li>`).join('')}</ul>
     ${l.callTime ? '<p class="callTip"><b>★ Priority calls</b> · Finish the highlighted task in time for 20 points and −10 stress for every dog outside zoomies. No penalty for skipping.</p>' : ''}
     <p class="goals">${c.stars.map((g, k) => `<span>${starRow(k + 1)}${g}</span>`).join('')}</p>
@@ -202,9 +193,10 @@ function showIntro(n, i) {
 }
 function guide() {
   panel.innerHTML = `<h1>How to play</h1>
-    <p><b>P1</b> WASD · Q leash · E use · F treat<br><b>P2</b> Arrows · , leash · . use · / treat<br><b>Gamepads</b> Stick/D-pad · X leash · A use · B treat · Start pause</p>
+    <p><b>Move</b> WASD or arrows · <b>Run</b> hold Shift<br><b>Leash</b> Q or Z · <b>Use</b> E or X · <b>Treat</b> F or C · <b>Pause</b> P<br><b>Gamepad</b> Stick or D-pad · RB run · X leash · A use · B treat · Start pause</p>
     <ul>
       <li><b>Leash</b> a dog to lead it. Press leash again to let go, or to pop it into a tub or onto a table.</li>
+      <li><b>Running</b> is faster, but you slip and drop what you are carrying if you hit a puddle, a dog or the other player.</li>
       <li><b>Hold use</b> to latch a gate, scrub, trim or examine. The dryer and x-ray run by themselves.</li>
       <li><b>Boarding:</b> latch dogs in kennels, bring FOOD, and walk them to the yard to PLAY.</li>
       <li><b>Grooming, Vet &amp; ER:</b> follow each ticket. Grab the mop to clear puddles, pass supplies over the ER counter, and use cones to quiet barking dogs.</li>
@@ -226,6 +218,7 @@ function endGame() {
     ${G.level.callTime ? `<li>Priority calls completed: ${s.calls} (+${20*s.calls})</li>` : ''}
     ${s.triage ? `<li>ER triage bonuses: ${s.triage} (+${TUNE.triageBonus * s.triage})</li>` : ''}
     ${s.mopped ? `<li>Puddles mopped: ${s.mopped}</li>` : ''}
+    ${s.slips ? `<li>Slips: ${s.slips}</li>` : ''}
     ${care ? `<li>Grooming and vet steps done: ${s.steps}</li>` : ''}<li>Zoomies: ${s.zoomies}${s.caught ? `, caught ${s.caught}` : ''}${s.yardBurns ? `, burned off in the yard ${s.yardBurns}` : ''}</li><li>Escapes: ${s.escapes}</li></ul>
     ${next ? `<button data-level="${i + 1}">Next level</button>` : ''}<button data-level="${i}" class="${next ? 'second' : ''}">Play again</button><button data-levels class="second">Levels</button>`;
   overlay.hidden = false;
@@ -253,8 +246,6 @@ panel.addEventListener('click', async e => {
   if (b.hasAttribute('data-guide')) return guide();
   if (b.hasAttribute('data-online')) return showOnlineLobby();
   if (b.hasAttribute('data-disconnect')) { netCoop.disconnect(true); return showMenu(); }
-  if (b.hasAttribute('data-tab-host')) { try { netCoop.hostLocalTab(null); } catch (err) { document.getElementById('netStatus').textContent = err.message; } return; }
-  if (b.hasAttribute('data-tab-join')) { try { netCoop.joinLocalTab(null); } catch (err) { document.getElementById('netStatus').textContent = err.message; } return; }
   if (b.hasAttribute('data-rtc-host')) {
     const area = document.getElementById('rtcArea'), st = document.getElementById('netStatus');
     st.textContent = 'Creating invite code...';
@@ -290,132 +281,88 @@ panel.addEventListener('click', async e => {
   }
   if (b.dataset.copy) {
     const t = document.getElementById(b.dataset.copy);
-    if (t) { t.select(); navigator.clipboard?.writeText(t.value).catch(() => {}); b.textContent = 'Copied!'; }
+    if (!t) return;
+    t.select(); // the clipboard API is missing on plain http pages, such as a local network address
+    const ok = navigator.clipboard ? await navigator.clipboard.writeText(t.value).then(() => true, () => false) : document.execCommand('copy');
+    b.textContent = ok ? 'Copied!' : 'Press Cmd/Ctrl+C to copy';
     return;
   }
   if (b.hasAttribute('data-back')) return showMenu();
   if (b.dataset.level) return showIntro(playerCount, +b.dataset.level);
-  if (b.hasAttribute('data-levels')) return showLevels(playerCount);
+  if (b.hasAttribute('data-levels')) return showLevels();
   if (b.hasAttribute('data-start')) {
     mode = 'play'; held.clear(); overlay.hidden = true;
     if (netCoop.isOnline && netCoop.role === 'host') netCoop.pushSnapshot(true);
     return;
   }
-  if (b.dataset.n) showLevels(+b.dataset.n); else togglePause();
+  if (b.hasAttribute('data-solo')) showLevels(); else togglePause();
 });
 
-/* ---------- Input ---------- */
-const KEYS = [
-  { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', use: 'KeyE', leash: 'KeyQ', treat: 'KeyF' },
-  { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', use: 'Period', leash: 'Comma', treat: 'Slash' },
-];
-const held = new Set();
-const padPrev = [{}, {}];
-function readMoves() {
-  const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
-  G.players.forEach((p, i) => {
-    if (netCoop.isOnline && netCoop.role === 'host' && i === 1) {
-      p.dx = netCoop.remoteMove.dx; p.dy = netCoop.remoteMove.dy; return;
-    }
-    const k = KEYS[i];
-    let dx = held.has(k.right) - held.has(k.left), dy = held.has(k.down) - held.has(k.up);
-    if (dx || dy) padActive[i] = false;
-    const gp = pads[i];
-    if (gp && !dx && !dy) {
-      const ax = Math.abs(gp.axes[0] || 0) > 0.22 ? gp.axes[0] : 0;
-      const ay = Math.abs(gp.axes[1] || 0) > 0.22 ? gp.axes[1] : 0;
-      const dpx = (gp.buttons[15]?.pressed ? 1 : 0) - (gp.buttons[14]?.pressed ? 1 : 0);
-      const dpy = (gp.buttons[13]?.pressed ? 1 : 0) - (gp.buttons[12]?.pressed ? 1 : 0);
-      dx = dpx || ax; dy = dpy || ay;
-      if (dx || dy) padActive[i] = true;
-    }
-    p.dx = dx; p.dy = dy;
-  });
-}
-function readClientMove() {
-  const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
-  let dx = (held.has(KEYS[0].right) || held.has(KEYS[1].right) ? 1 : 0) - (held.has(KEYS[0].left) || held.has(KEYS[1].left) ? 1 : 0);
-  let dy = (held.has(KEYS[0].down) || held.has(KEYS[1].down) ? 1 : 0) - (held.has(KEYS[0].up) || held.has(KEYS[1].up) ? 1 : 0);
-  if (dx || dy) padActive[0] = false;
-  const gp = pads[0];
+/* ---------- Input ----------
+   One person per screen. In online co-op the host plays player 1 and the guest plays player 2. */
+const KEYS = {
+  up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
+  run: ['ShiftLeft', 'ShiftRight'], leash: ['KeyQ', 'KeyZ'], use: ['KeyE', 'KeyX'], treat: ['KeyF', 'KeyC'],
+};
+const ACTION = Object.fromEntries(Object.entries(KEYS).flatMap(([action, codes]) => codes.map(code => [code, action])));
+const held = new Set(), isHeld = action => KEYS[action].some(code => held.has(code));
+const isGuest = () => netCoop.isOnline && netCoop.role === 'client';
+const firstPad = () => (navigator.getGamepads ? [...navigator.getGamepads()] : []).find(Boolean);
+let padPrev = {};
+function localMove() {
+  let dx = isHeld('right') - isHeld('left'), dy = isHeld('down') - isHeld('up'), run = isHeld('run');
+  if (dx || dy) padActive = false;
+  const gp = firstPad();
   if (gp && !dx && !dy) {
-    const ax = Math.abs(gp.axes[0] || 0) > 0.22 ? gp.axes[0] : 0;
-    const ay = Math.abs(gp.axes[1] || 0) > 0.22 ? gp.axes[1] : 0;
-    const dpx = (gp.buttons[15]?.pressed ? 1 : 0) - (gp.buttons[14]?.pressed ? 1 : 0);
-    const dpy = (gp.buttons[13]?.pressed ? 1 : 0) - (gp.buttons[12]?.pressed ? 1 : 0);
-    dx = dpx || ax; dy = dpy || ay;
-    if (dx || dy) padActive[0] = true;
+    const on = i => !!gp.buttons[i]?.pressed, axis = i => Math.abs(gp.axes[i] || 0) > 0.22 ? gp.axes[i] : 0;
+    dx = on(15) - on(14) || axis(0); dy = on(13) - on(12) || axis(1);
+    if (dx || dy) padActive = true;
+    run ||= on(5) || on(7);
   }
-  netCoop.sendMove(dx, dy);
+  return { dx, dy, run };
 }
+function readMoves() {
+  Object.assign(G.players[0], localMove());
+  if (G.players[1]) Object.assign(G.players[1], netCoop.isOnline ? netCoop.remoteMove : { dx: 0, dy: 0, run: false });
+}
+function readClientMove() { const m = localMove(); netCoop.sendMove(m.dx, m.dy, m.run); }
+function press(action) {
+  if (isGuest()) return netCoop.sendEvent(action === 'use' ? 'useDown' : action);
+  ({ use: pressUse, leash: pressLeash, treat: pressTreat })[action](G.players[0]);
+}
+function letGoOfUse() { if (isGuest()) netCoop.sendEvent('useUp'); else releaseUse(G.players[0]); }
 function pollGamepads() {
-  const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
-  const limit = netCoop.isOnline ? 1 : playerCount;
-  pads.slice(0, limit).forEach((gp, i) => {
-    const prev = padPrev[i], btn = idx => !!gp.buttons[idx]?.pressed;
-    const use = btn(0), treat = btn(1), leash = btn(2), start = btn(9);
-    if (start && !prev.start && (mode === 'play' || mode === 'paused')) togglePause();
-    if (mode === 'play' && G?.players[i]) {
-      if (use || treat || leash) padActive[i] = true;
-      if (netCoop.isOnline && netCoop.role === 'client') {
-        if (use && !prev.use) netCoop.sendEvent('useDown');
-        if (!use && prev.use) netCoop.sendEvent('useUp');
-        if (leash && !prev.leash) netCoop.sendEvent('leash');
-        if (treat && !prev.treat) netCoop.sendEvent('treat');
-      } else {
-        const p = G.players[i];
-        if (use && !prev.use) pressUse(p);
-        if (!use && prev.use) releaseUse(p);
-        if (leash && !prev.leash) pressLeash(p);
-        if (treat && !prev.treat) pressTreat(p);
-      }
-    }
-    prev.use = use; prev.treat = treat; prev.leash = leash; prev.start = start;
-  });
-}
-function releaseAll() { held.clear(); if (G) for (const p of G.players) { p.hold = null; p.work = null; p.dx = p.dy = 0; } }
-addEventListener('keydown', e => {
-  if (e.metaKey || e.ctrlKey || e.altKey || e.target?.matches('textarea, input')) return;
-  if (e.code === 'KeyP' && !e.repeat) return togglePause();
-  if (mode !== 'play') return;
-  if (netCoop.isOnline && netCoop.role === 'client') {
-    for (const k of KEYS) {
-      if (!Object.values(k).includes(e.code)) continue;
-      e.preventDefault();
-      if (e.repeat) return;
-      padActive[0] = false;
-      held.add(e.code);
-      if (e.code === k.use) netCoop.sendEvent('useDown');
-      if (e.code === k.leash) netCoop.sendEvent('leash');
-      if (e.code === k.treat) netCoop.sendEvent('treat');
-      return;
-    }
-    return;
+  const gp = firstPad();
+  if (!gp) return;
+  const btn = i => !!gp.buttons[i]?.pressed, now = { use: btn(0), treat: btn(1), leash: btn(2), start: btn(9) };
+  if (now.start && !padPrev.start && (mode === 'play' || mode === 'paused')) togglePause();
+  if (mode === 'play') {
+    for (const action of ['use', 'leash', 'treat']) if (now[action] && !padPrev[action]) { padActive = true; press(action); }
+    if (!now.use && padPrev.use) letGoOfUse();
   }
-  const activeCount = netCoop.isOnline && netCoop.role === 'host' ? 1 : playerCount;
-  KEYS.slice(0, activeCount).forEach((k, i) => {
-    if (!Object.values(k).includes(e.code)) return;
-    e.preventDefault();
-    if (e.repeat) return;
-    padActive[i] = false;
-    held.add(e.code);
-    const p = G.players[i];
-    if (e.code === k.use) pressUse(p);
-    if (e.code === k.leash) pressLeash(p);
-    if (e.code === k.treat) pressTreat(p);
-  });
+  padPrev = now;
+}
+function releaseAll() { held.clear(); if (G) for (const p of G.players) { p.hold = null; p.work = null; p.dx = p.dy = 0; p.run = false; } }
+addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.target?.matches?.('textarea, input')) return;
+  if (e.code === 'KeyP' && !e.repeat) return togglePause();
+  const action = ACTION[e.code];
+  if (mode !== 'play' || !action) return;
+  e.preventDefault();
+  if (e.repeat) return;
+  const already = isHeld(action);
+  padActive = false; held.add(e.code);
+  if (!already && ['use', 'leash', 'treat'].includes(action)) press(action);
 });
 addEventListener('keyup', e => {
-  held.delete(e.code);
-  if (mode !== 'play') return;
-  if (netCoop.isOnline && netCoop.role === 'client') {
-    if (KEYS.some(k => e.code === k.use)) netCoop.sendEvent('useUp');
-    return;
-  }
-  const activeCount = netCoop.isOnline && netCoop.role === 'host' ? 1 : playerCount;
-  KEYS.slice(0, activeCount).forEach((k, i) => { if (e.code === k.use) releaseUse(G.players[i]); });
+  const had = held.delete(e.code);
+  if (had && mode === 'play' && ACTION[e.code] === 'use' && !isHeld('use')) letGoOfUse();
 });
-addEventListener('blur', () => { if (!netCoop.isOnline) togglePause(true); });
+addEventListener('blur', () => {
+  if (!netCoop.isOnline) return togglePause(true);
+  if (isHeld('use') && mode === 'play') letGoOfUse();
+  held.clear(); // the window will not hear these keys being let go
+});
 
 /* ---------- Main loop: fixed 60 Hz steps ---------- */
 const STEP = 1 / 60;

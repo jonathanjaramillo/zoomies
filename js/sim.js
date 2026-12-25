@@ -3,6 +3,9 @@
 /* ---------- Tuning: change these to change how the game feels. Levels are in levels.js. ---------- */
 const TUNE = {
   playerSpeed: 190,
+  runBoost: 1.3,                 // running is this much faster, but puddles, dogs and people trip you up
+  slipTime: 0.95, slipSlide: 230, // seconds on the floor, and how fast you slide
+  slipSafe: 0.9,                 // seconds after getting up when you cannot slip again
   latchHold: 0.35,               // seconds holding "use" to latch a door
   tapMax: 0.25,                  // a press shorter than this opens a shut door
   unlatchedEscape: 14,           // seconds for any dog to nudge open an unlatched door
@@ -114,10 +117,10 @@ function newGame(n, index = levelIndex, fromNet = false) {
     call: null, nextCall: 4, counters: (LAYOUT.islands || []).map(x => ({x,y:300})),
     passThrough: LAYOUT.passThrough ? { x: LAYOUT.passThrough.x, y: LAYOUT.passThrough.y, item: null } : null,
     mailman: level.mailman ? { active: false, x: -72, y: -40, nextAt: 20, rang: false } : null,
-    stats: { calls: 0, escapes: 0, zoomies: 0, caught: 0, yardBurns: 0, bestChain: 0, home: 0, steps: 0, mopped: 0, triage: 0 },
+    stats: { calls: 0, escapes: 0, zoomies: 0, caught: 0, yardBurns: 0, bestChain: 0, home: 0, steps: 0, slips: 0, mopped: 0, triage: 0 },
     players: Array.from({ length: n }, (_, i) => ({
       i, x: 330 + i * 50, y: 300, dx: 0, dy: 0, face: { x: 1, y: 0 }, color: ['#ff6b6b', '#4ecdc4'][i],
-      item: null, dog: null, hold: null, work: null, stun: 0, treatCd: 0, trail: [], kx: 0, ky: 0 })),
+      item: null, dog: null, hold: null, work: null, stun: 0, slip: false, safe: 0, run: false, treatCd: 0, trail: [], kx: 0, ky: 0 })),
     dogs: cfg.dogs.map((c, i) => {
       const b = BREEDS[c.id];
       return { ...b, id: c.id, look: c.id + (c.alt || ''), name: b.names[c.alt], i, x: 45, y: 268 + (i % 3) * 32, vx: 0, vy: 0,
@@ -489,7 +492,7 @@ function updateZoom(d, dt) {
   }
 }
 function bump(d, p) {
-  d.bumpCd = 1; p.stun = 0.6; p.hold = null; p.work = null;
+  d.bumpCd = 1; p.stun = 0.6; p.slip = false; p.hold = null; p.work = null;
   const k = dist(p, d) || 1, nx = (p.x - d.x) / k, ny = (p.y - d.y) / k;
   p.kx = nx * 260; p.ky = ny * 260;
   const dot = d.vx * nx + d.vy * ny;
@@ -550,9 +553,22 @@ function updateDog(d, dt) {
 }
 
 /* ---------- Players ---------- */
+// What a running player is about to trip on, if anything. A mop keeps you steady in puddles.
+function tripOn(p) {
+  if (p.item !== 'mop' && G.puddles.some(q => dist(p, q) < q.r + 4)) return 'Splash!';
+  const ahead = e => dist(p, e) < R * 2 && (e.x - p.x) * p.face.x + (e.y - p.y) * p.face.y > 0;
+  return G.players.some(q => q !== p && ahead(q)) ||
+    G.dogs.some(d => d !== p.dog && present(d) && d.state !== 'station' && ahead(d)) ? 'Oof!' : null;
+}
+function slip(p, word) {
+  p.stun = TUNE.slipTime; p.slip = true; p.safe = TUNE.slipTime + TUNE.slipSafe; p.hold = null; p.work = null;
+  p.kx = p.face.x * TUNE.slipSlide; p.ky = p.face.y * TUNE.slipSlide;
+  say(p.x, p.y - 26, p.item ? `${word} Dropped the ${ITEMS[p.item]}` : `${word} Slipped`);
+  p.item = null; G.stats.slips++;
+}
 function updatePlayer(p, dt) {
-  const boost = G.counters.length && p.x >= 95 && p.x <= 590 && Math.abs(p.y-fastLane()) <= 21 ? 1.4 : 1;
-  p.stun = Math.max(0, p.stun - dt); p.treatCd = Math.max(0, p.treatCd - dt);
+  const boost = (G.counters.length && p.x >= 95 && p.x <= 590 && Math.abs(p.y-fastLane()) <= 21 ? 1.4 : 1) * (p.run ? TUNE.runBoost : 1);
+  p.safe = Math.max(0, p.safe - dt); p.stun = Math.max(0, p.stun - dt); p.treatCd = Math.max(0, p.treatCd - dt);
   if (p.stun > 0) {
     p.x += p.kx * dt; p.y += p.ky * dt; p.kx *= 0.9; p.ky *= 0.9;
   } else {
@@ -563,6 +579,8 @@ function updatePlayer(p, dt) {
       const wet = p.item !== 'mop' && G.puddles.some(q => dist(p, q) < q.r + 4) ? TUNE.puddleSlow : 1;
       const speed = TUNE.playerSpeed * boost * heavy * wet;
       p.x += p.face.x * speed * dt; p.y += p.face.y * speed * dt;
+      const word = p.run && !p.safe && tripOn(p);
+      if (word) slip(p, word);
     }
     if (p.item === 'mop') mopNear(p, 24);
   }

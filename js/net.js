@@ -1,11 +1,11 @@
 'use strict';
-/* ---------- Online Co-op (Host-authoritative WebRTC P2P + same-browser tab pairing) ---------- */
+/* ---------- Online Co-op (Host-authoritative WebRTC P2P) ---------- */
 const netCoop = (() => {
   const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] };
   let role = 'off', status = 'idle', transport = null;
-  let pc = null, dc = null, bc = null, onStatus = null;
+  let pc = null, dc = null, onStatus = null;
   let gameId = 0, clientGameId = -1, snapAcc = 0, pingAcc = 0, pingMs = null;
-  let remoteMove = { dx: 0, dy: 0 }, lastSentMove = { dx: 0, dy: 0, at: 0 };
+  let remoteMove = { dx: 0, dy: 0, run: false }, lastSentMove = { dx: 0, dy: 0, run: false, at: 0 };
 
   function notify(msg) { if (onStatus) onStatus({ role, status, transport, pingMs, msg }); }
 
@@ -48,7 +48,6 @@ const netCoop = (() => {
 
   function send(msg) {
     if (status !== 'connected') return;
-    if (transport === 'tab' && bc) { bc.postMessage({ from: role, msg }); return; }
     if (dc && dc.readyState === 'open') dc.send(JSON.stringify(msg));
   }
 
@@ -103,42 +102,12 @@ const netCoop = (() => {
     return reply;
   }
 
-  /* ---------- Same-browser instant pairing (BroadcastChannel, great for 2-tab testing) ---------- */
-  function startLocalTab(asRole, cb) {
-    disconnect(true);
-    if (typeof BroadcastChannel !== 'function') throw new Error('BroadcastChannel not supported');
-    role = asRole; status = 'waiting'; transport = 'tab'; if (cb) onStatus = cb;
-    bc = new BroadcastChannel('zoomies-er-coop');
-    bc.onmessage = e => {
-      const { from, msg } = e.data || {};
-      if (!from || from === role) return;
-      if (msg.t === 'hello') {
-        status = 'connected';
-        bc.postMessage({ from: role, msg: { t: 'welcome' } });
-        notify('Connected (local tab)!');
-        if (role === 'host') pushSnapshot(true);
-        return;
-      }
-      if (msg.t === 'welcome') {
-        status = 'connected';
-        notify('Connected (local tab)!');
-        if (role === 'host') pushSnapshot(true);
-        return;
-      }
-      if (msg.t === 'bye') { status = 'disconnected'; notify('Partner disconnected'); return; }
-      handleMessage(msg);
-    };
-    bc.postMessage({ from: role, msg: { t: 'hello' } });
-    notify(asRole === 'host' ? 'Waiting for a second tab to click Join (This Browser)...' : 'Looking for a Host tab in this browser...');
-  }
-
   function disconnect(silent = false) {
-    if (transport === 'tab' && bc) { try { bc.postMessage({ from: role, msg: { t: 'bye' } }); bc.close(); } catch {} }
     if (dc) { try { dc.close(); } catch {} }
     if (pc) { try { pc.close(); } catch {} }
-    pc = null; dc = null; bc = null;
+    pc = null; dc = null;
     role = 'off'; status = 'idle'; transport = null; pingMs = null;
-    remoteMove = { dx: 0, dy: 0 }; clientGameId = -1;
+    remoteMove = { dx: 0, dy: 0, run: false }; clientGameId = -1;
     if (!silent) notify('Disconnected');
   }
 
@@ -154,7 +123,7 @@ const netCoop = (() => {
         dx: p.dx, dy: p.dy, fx: p.face.x, fy: p.face.y,
         it: p.item, dg: p.dog ? p.dog.i : -1,
         hl: p.hold ? [p.hold.door.id, p.hold.t] : null,
-        wk: p.work ? p.work.i : -1, st: p.stun, cd: p.treatCd,
+        wk: p.work ? p.work.i : -1, st: p.stun, sl: p.slip ? 1 : 0, rn: p.run ? 1 : 0, cd: p.treatCd,
       })),
       dogs: G.dogs.map(d => ({
         x: Math.round(d.x * 10) / 10, y: Math.round(d.y * 10) / 10,
@@ -199,7 +168,7 @@ const netCoop = (() => {
       p.item = sp.it; p.dog = sp.dg >= 0 ? G.dogs[sp.dg] : null;
       p.hold = sp.hl ? { door: DOORS[sp.hl[0]], t: sp.hl[1], tapOpens: false } : null;
       p.work = sp.wk >= 0 ? STATIONS[sp.wk] : null;
-      p.stun = sp.st; p.treatCd = sp.cd;
+      p.stun = sp.st; p.slip = !!sp.sl; p.run = !!sp.rn; p.treatCd = sp.cd;
     });
     G.treats = s.tr.map(([x, y, fly, life]) => ({ x, y, fly, life }));
     G.puddles = s.pd.map(([x, y, life, r]) => ({ x, y, life, r }));
@@ -216,7 +185,7 @@ const netCoop = (() => {
     if (msg.t === 'ping') { send({ t: 'pong', ts: msg.ts }); return; }
     if (msg.t === 'pong') { pingMs = Math.max(1, Math.round(performance.now() - msg.ts)); notify(); return; }
     if (role === 'host') {
-      if (msg.t === 'in') { remoteMove.dx = msg.dx; remoteMove.dy = msg.dy; }
+      if (msg.t === 'in') { remoteMove.dx = msg.dx; remoteMove.dy = msg.dy; remoteMove.run = !!msg.run; }
       if (msg.t === 'ev' && G) {
         if (msg.ev === 'pause' && (mode === 'play' || mode === 'paused')) { togglePause(); pushSnapshot(true); return; }
         if (mode !== 'play' || !G.players[1]) return;
@@ -249,12 +218,12 @@ const netCoop = (() => {
     }
   }
 
-  function sendMove(dx, dy) {
+  function sendMove(dx, dy, run) {
     if (role !== 'client' || status !== 'connected') return;
     const now = performance.now();
-    if (dx === lastSentMove.dx && dy === lastSentMove.dy && now - lastSentMove.at < 120) return;
-    lastSentMove = { dx, dy, at: now };
-    send({ t: 'in', dx, dy });
+    if (dx === lastSentMove.dx && dy === lastSentMove.dy && run === lastSentMove.run && now - lastSentMove.at < 120) return;
+    lastSentMove = { dx, dy, run, at: now };
+    send({ t: 'in', dx, dy, run });
   }
   function sendEvent(ev) {
     if (role !== 'client' || status !== 'connected') return;
@@ -270,8 +239,6 @@ const netCoop = (() => {
     get remoteMove() { return remoteMove; },
     get isOnline() { return role !== 'off' && status === 'connected'; },
     hostWebRTC, acceptAnswer, joinWebRTC,
-    hostLocalTab: cb => startLocalTab('host', cb),
-    joinLocalTab: cb => startLocalTab('client', cb),
     disconnect, tick, pushSnapshot, sendMove, sendEvent, onNewGame,
     setOnStatus: cb => { onStatus = cb; },
   };
