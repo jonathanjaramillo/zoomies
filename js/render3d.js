@@ -74,116 +74,13 @@ const HEART = (() => {
 
 /* ---------- The clinic ---------- */
 const doorViews = [];
-let binMat, mopMat = null, passView = null, ball, clinic = null, builtLayout = null, stationViews = [], glowPads = [];
+let binMat, mopMat = null, passView = null, clinic = null, builtLayout = null, stationViews = [], glowPads = [];
 const flat = (w, d, x, y, z, material, parent = scene) => {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), material);
   m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); m.receiveShadow = true; parent.add(m);
   return m;
 };
-const yardArt = document.createElement('canvas'); // painted once, then reused on every building's floor
-(function buildScenery() {
-  // Tile a small meadow beyond the clinic. Keep scenery independent of game randomness.
-  let seed = 73;
-  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-  function meadow(c, x, y, count, w, h) {
-    for (let i = 0; i < count; i++) {
-      c.save(); c.translate(x + random()*w, y + random()*h);
-      c.rotate(random() - .5);
-      if (i % 7 === 0) {
-        c.fillStyle = i % 2 ? '#fffbe1' : '#ffcf88';
-        for (let j=0; j<5; j++) {
-          c.rotate(Math.PI*.4); c.beginPath(); c.arc(0,3,2.1,0,7); c.fill();
-        }
-        c.fillStyle='#f7ac39'; c.beginPath(); c.arc(0,0,2,0,7); c.fill();
-      } else {
-        c.fillStyle = i%2 ? '#316c5940' : '#fcffad66';
-        c.beginPath(); c.moveTo(0,0); c.lineTo(-5,-5); c.lineTo(-1,-3);
-        c.lineTo(1,-8); c.lineTo(2,-3); c.lineTo(6,-5); c.lineTo(3,0); c.fill();
-      }
-      c.restore();
-    }
-  }
-  const grass = paint(1024,1024,c => {
-    c.scale(2,2); c.fillStyle='#78b989'; c.fillRect(0,0,512,512);
-    meadow(c,6,6,450,500,500);
-  });
-  grass.wrapS = grass.wrapT = THREE.RepeatWrapping; grass.repeat.set(11,11);
-  flat(140,140,0,-.06,0,new THREE.MeshStandardMaterial({map:grass}));
-  flat(9, 3.6, wx(0) - 4.5, -0.04, 0, mat('#d9cfba'));
-  flat(4, 140, wx(0) - 10, -0.03, 0, mat('#6d7479'));
-
-  yardArt.width = W; yardArt.height = H;
-  {
-    const c = yardArt.getContext('2d');
-    for (let i = 0; i < 9; i++) { c.fillStyle = i % 2 ? '#98cf79' : '#8bc671'; c.fillRect(620 + i * 38, 0, 39, 600); }
-    meadow(c,632,14,235,310,570);
-    c.fillStyle = '#d8b877'; c.beginPath(); c.ellipse(860, 495, 62, 44, 0.2, 0, 7); c.fill();
-    c.fillStyle = '#c9a561'; c.beginPath(); c.ellipse(868, 498, 36, 22, 0.2, 0, 7); c.fill();
-  }
-
-  // A string of fabric pennants between the yard posts.
-  const flag = new THREE.BufferGeometry();
-  flag.setAttribute('position',new THREE.Float32BufferAttribute([-.23,0,0, 0,-.45,.045, .23,0,0],3));
-  flag.computeVertexNormals();
-  for (const x of [633,948]) {
-    box(scene,'#e8bc83',.14,1.94,.14,[wx(x),.97,wz(5)]);
-    part(scene,GEO.ball,'#ffb646',[wx(x),2,wz(5)],.14);
-  }
-  const cord = [];
-  for (let i=0;i<=14;i++) {
-    const x=wx(633+315*i/14), y=1.87-.41*Math.sin(i*Math.PI/14);
-    cord.push(new THREE.Vector3(x,y,wz(5)));
-    if(i && i<14) part(scene,flag,['#ff7865','#ffcc50','#fff7dd','#49b8ac'][i%4],[x,y,wz(5)]);
-  }
-  part(scene,new THREE.TubeGeometry(new THREE.CatmullRomCurve3(cord),28,.023,5),'#986344',[0,0,0]);
-
-  // Yard fence: pickets on the outer edges
-  const picket = new THREE.InstancedMesh(softBox(0.24, 0.85, 0.09), mat('#fffaf0'), 110), o = new THREE.Object3D();
-  picket.castShadow = picket.receiveShadow = true;
-  let n = 0;
-  const put = (x, y, turn, tall) => {
-    o.position.set(wx(x), 0.42 * tall, wz(y)); o.rotation.y = turn; o.scale.set(1, tall, 1); o.updateMatrix(); picket.setMatrixAt(n++, o.matrix);
-  };
-  for (let x = 636; x < 956; x += 14) { put(x, 5, 0, 1.15); put(x, 595, 0, 0.6); }
-  for (let y = 8; y < 596; y += 14) put(955, y, Math.PI / 2, 1);
-  picket.count = n; scene.add(picket);
-  box(scene, '#f3e6cf', 8.2, 0.12, 0.06, [wx(790), 0.62, wz(3)]);
-  box(scene, '#f3e6cf', 0.06, 0.12, 14.8, [wx(958), 0.5, 0]);
-
-  // Greenery outside, kept behind and beside the play area
-  const tree = (x, y, s) => {
-    const g = group(scene, wx(x), 0, wz(y)); g.scale.setScalar(s);
-    part(g, GEO.cyl, '#8a5a34', [0, 0.6, 0], [0.2, 1.2, 0.2]);
-    part(g, GEO.ball, '#307f66', [0, 1.8, 0], [1.05, 0.95, 1.05]);
-    part(g, GEO.ball, '#77bf66', [0.4, 2.3, 0.15], 0.7);
-    part(g, GEO.ball, '#4ea668', [-0.5, 2.1, 0.2], 0.6);
-  };
-  tree(670, -55, 1); tree(800, -70, 1.25); tree(925, -50, 0.95); tree(1035, 90, 1.2); tree(1040, 330, 1); tree(1030, 540, 1.15);
-  tree(-110, 60, 1.05); tree(-105, 520, 1.15); tree(80, -75, 1); tree(520, -80, 1.1);
-  for (let i = 0; i < 11; i++) part(scene, GEO.ball, i % 2 ? '#5ba650' : '#307f66', [wx(20 + i * 92), 0.12, wz(628 + (i % 3) * 5)], [0.6, 0.38, 0.4]);
-  part(scene, GEO.cyl, '#e23c3c', [wx(-60), 0.35, wz(395)], [0.2, 0.7, 0.2]);
-  part(scene, GEO.ball, '#e23c3c', [wx(-60), 0.72, wz(395)], 0.22);
-
-  // Flowering shrubs, batched into one draw call.
-  const shrubs = new THREE.InstancedMesh(new THREE.SphereGeometry(1,10,7),mat('#ffffff'),600);
-  let shrubCount=0;
-  function tuft(x,y,h,r,tint) {
-    o.position.set(wx(x),h,wz(y)); o.rotation.set(0,0,0); o.scale.set(r,r*.85,r);
-    o.updateMatrix(); shrubs.setMatrixAt(shrubCount,o.matrix);
-    shrubs.setColorAt(shrubCount++,new THREE.Color(tint));
-  }
-  for(let i=0;i<100;i++) {
-    const x=i<40?i*26-32:i<68?(i-40)*37:i<84?-38:1000;
-    const y=(i<40?648:i<68?-36:i<84?(i<76?i-68:i-61)*28:(i-84)*39)+random()*14;
-    const r=.28+random()*.32;
-    tuft(x,y,.08,r,['#348664','#549e64','#87b958'][i%3]);
-    for(let k=0;k<3;k++) tuft(x+random()*13-6,y+random()*10-5,.07+r*.79,.075,['#fff3c2','#ff9574','#ffca57'][i%3]);
-  }
-  shrubs.count=shrubCount; shrubs.receiveShadow=true; scene.add(shrubs);
-  const m = part(scene, GEO.ball, '#e94f64', [wx(740), 0.24, wz(200)], 0.24);
-  part(m, GEO.ring, '#ffffff', [0, 0, 0], [0.93, 0.93, 0.7]);
-  ball = { m, x: 740, y: 200, vx: 0, vy: 0 };
-})();
+const ball = { m: null, x: 740, y: 200, vx: 0, vy: 0 }; // each theme in themes.js brings its own
 
 // Takes something out of the scene and frees the shapes only it used.
 function discard(root) {
@@ -202,22 +99,22 @@ function buildClinic() {
   // Every floor is painted on one texture, in game coordinates.
   const floor = paint(1920, 1200, c => {
     c.scale(2, 2);
-    for (let x = 0; x < 620; x += 41) for (let y = 185, r = 0; y < 415; y += 38.4, r++) {
-      c.fillStyle = (x / 41 + r) % 2 ? '#f3e4c3' : '#e8d2a6'; c.fillRect(x, y, 41, 39);
-    }
+    theme.hall(c);
     let number = 0;
     for (const q of ROOMS) {
       const { x, y, w, kind } = q, cols = Math.round(w / 41), step = w / cols;
       const tone = kind === 'kennel' ? (Math.round(x / 205) + !q.top) % 3 : { wash: 0, salon: 1, exam: 2, xray: 0, pharmacy: 1 }[kind];
-      c.fillStyle = ['#8fcfc4', '#f2b6a0', '#a9c6ea'][tone]; c.fillRect(x, y, w, 185);
+      c.fillStyle = theme.rooms[tone]; c.fillRect(x, y, w, 185);
+      if (theme.roomTile) theme.roomTile(c, x, y, w); else {
       c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 1.5; c.beginPath();
       for (let k = 1; k < cols; k++) { c.moveTo(x + k * step, y); c.lineTo(x + k * step, y + 185); }
       for (let k = 1; k < 5; k++) { c.moveTo(x, y + k * 37); c.lineTo(x + w, y + k * 37); }
       c.stroke();
+      }
       // Inlaid border, stitched medallion and soft contact shadows.
       c.save(); c.translate(x,y);
-      c.strokeStyle='#34566833'; c.lineWidth=12; c.strokeRect(6,6,w-12,173);
-      c.strokeStyle='#fff8e6ba'; c.lineWidth=2; c.strokeRect(14,14,w-28,157);
+      c.strokeStyle=theme.inlay[0]; c.lineWidth=12; c.strokeRect(6,6,w-12,173);
+      c.strokeStyle=theme.inlay[1]; c.lineWidth=2; c.strokeRect(14,14,w-28,157);
       const shade = (cx,cy,r,wide=1) => {
         c.save(); c.translate(cx,cy); c.scale(wide,1);
         const g=c.createRadialGradient(0,0,r*.35,0,0,r);
@@ -228,36 +125,38 @@ function buildClinic() {
       for (const t of STATIONS) if (t.room === q.id) shade(t.x-x,56,38,1.55);
       if (kind === 'pharmacy') shade(102,148,42,2.3);
       c.translate(kind === 'kennel' ? 102 : w/2, kind === 'kennel' ? 94 : q.top ? 122 : 78);
-      c.fillStyle=['#398e89','#ca6956','#597daf'][tone];
-      c.beginPath(); c.arc(0,0,34,0,7); c.fill();
+      c.fillStyle=theme.badges[tone];
+      if (theme.badge) theme.badge(c,34,theme.badges[tone]); else { c.beginPath(); c.arc(0,0,34,0,7); c.fill(); }
+      c.strokeStyle=theme.inlay[1];
       c.setLineDash([4,4]); c.beginPath(); c.arc(0,0,29,0,7); c.stroke(); c.setLineDash([]);
       c.fillStyle=c.strokeStyle='#fff9e8'; c.font='900 42px ui-rounded, system-ui, sans-serif';
       c.textAlign = 'center'; c.textBaseline = 'middle';
       if (kind === 'kennel') c.fillText(++number, 0, 1); else ROOM_ICONS[kind](c);
       c.restore();
     }
-    c.drawImage(yardArt, 620, 0, 340, 600, 620, 0, 340, 600);
+    c.drawImage(theme.yard, 1240, 0, 680, 1200, 620, 0, 340, 600);
 
     // A trail from check-in to the exercise yard.
     for (let i=0; i<12; i++) {
       c.save(); c.translate(125+i*42,300+(i%2?8:-8)); c.rotate(Math.PI/2+.16*Math.sin(i));
-      c.fillStyle='#a86e383b';
+      c.fillStyle=theme.trail;
       for(const [x,y,r] of [[0,3,6],[-7,-2,2.3],[-3,-6,2.4],[3,-6,2.4],[7,-2,2.3]]) {
         c.beginPath(); c.arc(x,y,r,0,7); c.fill();
       }
       c.restore();
     }
-    c.fillStyle = '#d2553f'; c.fillRect(MAT.x, MAT.y, MAT.w, MAT.h);
-    c.strokeStyle = '#f6d7a7'; c.lineWidth = 4; c.strokeRect(MAT.x + 7, MAT.y + 7, MAT.w - 14, MAT.h - 14);
-    c.fillStyle = '#f6d7a7'; c.beginPath(); c.ellipse(49, 308, 14, 11, 0, 0, 7); c.fill();
+    c.fillStyle = theme.mat[0]; c.fillRect(MAT.x, MAT.y, MAT.w, MAT.h);
+    c.strokeStyle = theme.mat[1]; c.lineWidth = 4; c.strokeRect(MAT.x + 7, MAT.y + 7, MAT.w - 14, MAT.h - 14);
+    c.fillStyle = theme.mat[1]; c.beginPath(); c.ellipse(49, 308, 14, 11, 0, 0, 7); c.fill();
     for (const [x, y] of [[33, 294], [43, 285], [55, 285], [65, 294]]) { c.beginPath(); c.arc(x, y, 5.5, 0, 7); c.fill(); }
   });
   flat(W / U, H / U, 0, 0, 0, new THREE.MeshStandardMaterial({ map: floor, roughness: 0.85 }), clinic);
 
-  const wall = (x, y, w, h, tall, body = '#fff3dc', cap = '#237979') => {
+  const body = theme.wall, { cap, skirt } = theme;
+  const wall = (x, y, w, h, tall) => {
     const X = wx(x + w / 2), Z = wz(y + h / 2);
-    box(clinic, body, w / U, tall, h / U, [X, tall / 2, Z], 0.02);
-    box(clinic, '#d8aa75', w/U+.045, .14, h/U+.045, [X,.08,Z], .025);
+    part(clinic, softBox(w / U, tall, h / U, 0.02), body, [X, tall / 2, Z]);
+    box(clinic, skirt, w/U+.045, .14, h/U+.045, [X,.08,Z], .025);
     box(clinic, cap, w / U + 0.08, 0.14, h / U + 0.08, [X, tall + 0.05, Z], 0.05);
   };
   // Outer walls: tall at the back, low at the front so they never hide the action.
@@ -268,31 +167,27 @@ function buildClinic() {
   for (const w of WALLS) if (!w.own) wall(w.x, w.y, w.w, w.h, 0.8);
 
   // Entrance: posts and a striped awning
-  for (const y of [236, 364]) box(clinic, '#237979', 0.3, 1.5, 0.3, [wx(3), 0.75, wz(y)]);
-  for (let i = 0; i < 8; i++) part(clinic, softBox(0.6, 0.09, 0.42), i % 2 ? '#fff3dc' : LAYOUT.awning, [wx(-4), 1.55, wz(244 + i * 16)], 1, [0, 0, 0.35]);
+  for (const y of [236, 364]) box(clinic, theme.post, 0.3, 1.5, 0.3, [wx(3), 0.75, wz(y)]);
+  for (let i = 0; i < 8; i++) part(clinic, softBox(0.6, 0.09, 0.42), theme.awning[i % 2 ? 0 : 1], [wx(-4), 1.55, wz(244 + i * 16)], 1, [0, 0, 0.35]);
 
   // Back wall: windows and sign
-  const glass = new THREE.MeshStandardMaterial({ color: '#9fdcf0', roughness: 0.2, emissive: '#4a9ab5', emissiveIntensity: 0.35 });
-  winGlass = glass;
-  for (const x of [55, 560]) {
+  if (theme.facade) theme.facade(clinic); else for (const x of [55, 560]) {
+    const glass = windowGlass();
     box(clinic, '#ffffff', 1.7, 0.95, 0.1, [wx(x), 1.15, wz(10)]);
     part(clinic, softBox(1.45, 0.7, 0.1), glass, [wx(x), 1.15, wz(12)]);
     box(clinic, '#ffffff', 0.08, 0.75, 0.12, [wx(x), 1.15, wz(13)], 0.02);
   }
   const sign = paint(1024, 200, c => {
-    c.fillStyle = '#d2553f'; c.fillRect(0, 0, 1024, 200);
-    c.fillStyle = '#fff3dc'; c.textAlign = 'center'; c.textBaseline = 'middle';
-    const plain = LAYOUT === LAYOUTS.boarding;
-    c.font = `800 ${plain ? 128 : 96}px ui-rounded, system-ui, sans-serif`; c.fillText('ZOOMIES ER', 512, plain ? 108 : 60);
-    if (!plain) { c.fillStyle = '#ffcf53'; c.font = '900 64px ui-rounded, system-ui, sans-serif'; c.letterSpacing = '10px'; c.fillText(LAYOUT.sign, 517, 145); }
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    theme.sign(c, LAYOUT === LAYOUTS.boarding ? '' : LAYOUT.sign);
   });
-  box(clinic, '#fff3dc', 6.1, 1.3, 0.16, [wx(307), 1.35, wz(11)], 0.08);
-  const face = new THREE.Mesh(new THREE.PlaneGeometry(5.8, 1.08), new THREE.MeshStandardMaterial({ map: sign }));
+  box(clinic, theme.signFrame, 6.1, 1.3, 0.16, [wx(307), 1.35, wz(11)], 0.08);
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(5.8, 1.08), new THREE.MeshStandardMaterial(theme.signGlow ? { map: sign, emissiveMap: sign, emissive: '#ffffff', emissiveIntensity: theme.signGlow } : { map: sign }));
   face.position.set(wx(307), 1.35, wz(15)); clinic.add(face);
 
   // Kennel beds and water bowls
   for (const q of ROOMS) if (q.kind === 'kennel') {
-    const i = Math.round(q.x / 205) + (q.top ? 0 : 3), x = q.x + 48, y = q.top ? 48 : 552, c = ['#e4694f', '#3f8fb5', '#f2b441'][i % 3];
+    const i = Math.round(q.x / 205) + (q.top ? 0 : 3), x = q.x + 48, y = q.top ? 48 : 552, c = theme.beds[i % 3];
     const pillow = group(clinic,wx(x),.2,wz(y));
     pillow.rotation.y = i%2 ? .33 : -.33;
     box(pillow,'#fff9df',.66,.13,.19,[0,0,0]);
@@ -832,18 +727,13 @@ rainGroup.visible = false;
 function updateAtmosphere(dt) {
   const night = mode !== 'menu' && !!G.level.night;
   const rain = mode !== 'menu' && !!G.level.rain;
-  scene.background.set(night ? '#283d52' : '#86bd68');
-  hemi.color.set(night ? '#6a84b8' : '#fff9f1');
-  hemi.groundColor.set(night ? '#2c334a' : '#a09abb');
-  hemi.intensity = night ? 1.4 : 1.85;
-  sun.color.set(night ? '#c8dcff' : '#fff1db');
-  sun.intensity = night ? 1.6 : 2.3;
-  for (const l of nightLamps) l.intensity = night ? 18 : 0;
-  if (winGlass) {
-    winGlass.color.set(night ? '#2b476b' : '#9fdcf0');
-    winGlass.emissive.set(night ? '#ffcf7a' : '#4a9ab5');
-    winGlass.emissiveIntensity = night ? 0.85 : 0.35;
-  }
+  const light = night ? theme.night : theme.light;
+  scene.background.set(light.sky);
+  hemi.color.set(light.hemi); hemi.groundColor.set(light.ground); hemi.intensity = light.hemiPower;
+  sun.color.set(light.sun); sun.intensity = light.sunPower;
+  for (const l of nightLamps) l.intensity = light.lamps;
+  if (winGlass) { winGlass.color.set(light.glass); winGlass.emissive.set(light.glow); winGlass.emissiveIntensity = light.glowPower; }
+  if (theme.tick && !calmMotion.matches) theme.tick(dt);
   rainGroup.visible = rain;
   if (rain && !calmMotion.matches) {
     for (const r of rainDrops) {
@@ -861,7 +751,7 @@ function buildViews() {
   for (const m of treatViews.values()) scene.remove(m);
   treatViews.clear(); seenFloats.clear();
   shown = G;
-  if (builtLayout !== LAYOUT) buildClinic();
+  if (setTheme() || builtLayout !== LAYOUT) buildClinic();
   const mailman = buildPerson('#3b6ea5', '#e5b28a', '#4a3525', 'cap');
   box(mailman.body, '#8a5a34', 0.22, 0.32, 0.36, [-0.36, 0.42, 0], 0.04); // mail satchel
   mailman.root.visible = false;
