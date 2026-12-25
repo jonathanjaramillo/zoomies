@@ -166,3 +166,7 @@ button.mini { margin:6px 0 0; padding:5px 10px; font-size:13px; border-width:2px
 
 /* Six tickets in a narrow window: room for two lines, so messages are not cut off */
 @media (max-width:1100px) { .many .status { white-space:normal; min-height:2.5em } }
+
+[data-dog=tabby] .name:before { background:#e89a4a }
+[data-dog=siamese] .name:before { background:#8a6a58 }
+[data-dog=tuxedo] .name:before { background:#34313a }

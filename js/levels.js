@@ -47,6 +47,10 @@ const BREEDS = {
   dane:      { breed: 'Great Dane', names: ['Moose', 'Atlas'],     trait: 'Heavy; 2 players work fast', excite: 0.9 },
   dachshund: { breed: 'Dachshund',  names: ['Frankie', 'Schnitzel'], trait: 'Squeezes out & snacks fast', excite: 1.15 },
   shepherd:  { breed: 'Shepherd',   names: ['Rex', 'Koda'],        trait: 'Watchdog; slows escapes',    excite: 0.9 },
+  // Cats. nerve scales how much dogs and running upset them. Their rules are in cats.js.
+  tabby:   { breed: 'Tabby',   names: ['Mango', 'Pickles'], trait: 'Runs to treats',       excite: 1, cat: true, nerve: 1 },
+  siamese: { breed: 'Siamese', names: ['Mochi', 'Saffron'],     trait: 'Nervous around dogs',  excite: 1.05, cat: true, nerve: 1.4 },
+  tuxedo:  { breed: 'Tuxedo',  names: ['Mittens', 'Figaro'],    trait: 'Brave around dogs',    excite: 0.9, cat: true, nerve: 0.5 },
 };
 
 /* ---------- Grooming and vet steps ----------
@@ -170,5 +174,23 @@ LEVELS.push(
       urgent('beagle', 28, 'exam cone'), care('poodle', 46, 'bath dry exam med'),
       urgent('husky', 68, 'exam xray med'), care('golden', 92, 'exam cone', 1)], stars: [1000, 1650, 2150] } }
 );
+// Wing 5: Exotics. Cats so far. Shelves are [x, y]: against a back wall, in the hall, or in a lower room.
+LAYOUTS.cattery = {
+  sign: 'CATS & CO', awning: '#7a4fa3', binX: 310,
+  rooms: [{ x: 0, w: 310, top: true, kind: 'exam' }, { x: 310, w: 310, top: true, kind: 'salon' },
+    { x: 0, w: 205, top: false, kind: 'pharmacy' }, kennel(205, false), kennel(410, false)],
+  stations: [['exam', 108], ['exam', 218], ['trim', 420]], supplies: LAYOUTS.vet.supplies,
+  shelves: [[34, 34], [582, 34], [556, 208], [586, 560]],
+};
+LEVELS.push({ wing: 'Exotics', name: 'Cat people', layout: 'cattery', blurb: 'New patients. New rules. Mind the claws.',
+  tips: ['Cats do not wear leashes. <b>Walk</b> up and press {leash} to <b>pick one up</b>. It fills your hands.',
+    '<b>Running</b> at a cat, or bringing a dog close, makes it bolt. Any shut door keeps a cat in.',
+    'Cat on a high shelf? Throw a treat with {treat}, <b>step away</b>, then pick it up while it eats.'],
+  one: { seconds: 190, stress: 1, work: 1.15, dogs: [
+    care('tabby', 0, 'exam med'), board('siamese', 20), board('beagle', 46), care('tuxedo', 76, 'exam trim')],
+    pickups: [132, 146], stars: [450, 775, 1025] },
+  two: { seconds: 180, stress: 1.15, work: 1, dogs: [
+    care('tabby', 0, 'exam med'), board('siamese', 7), board('beagle', 20), care('tuxedo', 36, 'exam trim'),
+    care('corgi', 56, 'exam med'), care('tabby', 76, 'trim', 1)], pickups: [126, 140], stars: [675, 1125, 1475] } });
 // Seconds allowed for an optional call. Keep the first shift of each wing quiet.
 for (const [i, seconds] of [[1,21],[2,16],[4,21],[5,17],[7,20],[8,16],[9,14]]) LEVELS[i].callTime = seconds;

@@ -288,6 +288,7 @@ function buildClinic() {
     glowPads.push({ q, at: [q.x, q.y + (q.y > 415 ? -42 : 42)] });
     return Object.assign(v, { q });
   });
+  SHELVES.forEach((s, i) => buildShelf(clinic, s, i));
   if (LAYOUT.supplies.length) buildPharmacy(clinic, glowPads);
   mopMat = LAYOUT.mop ? buildMopStation(clinic) : null;
   passView = LAYOUT.passThrough ? buildPassThrough(clinic) : null;
@@ -666,6 +667,7 @@ const CARE_ICONS = {
   PILLS(c) { c.scale(0.5, 0.5); c.fillStyle = '#e4694f'; ROOM_ICONS.pharmacy(c); },
   SHOT(c) { c.rotate(0.8); c.fillStyle = '#49b8ac'; c.fillRect(-3.5, -4, 7, 10); c.fillStyle = '#33291f'; c.fillRect(-0.8, -11, 1.6, 7); c.fillRect(-1.2, 6, 2.4, 4); c.fillRect(-4, 9, 8, 2); },
   BANDAGE(c) { c.rotate(-0.6); c.fillStyle = '#eebd8a'; c.beginPath(); c.roundRect(-10, -4.5, 20, 9, 4.5); c.fill(); c.fillStyle = '#fff3dc'; c.fillRect(-3.5, -4.5, 7, 9); },
+  TREAT(c) { c.rotate(-0.5); c.fillStyle = '#c98242'; c.beginPath(); c.roundRect(-6, -2.5, 12, 5, 2); for (const x of [-7, 7]) for (const y of [-3, 3]) { c.moveTo(x, y); c.arc(x, y, 3.6, 0, 7); } c.fill(); },
   CONE(c) { c.fillStyle = '#7ccfe0'; c.strokeStyle = '#3f8fb5'; c.lineWidth = 2; c.beginPath(); c.moveTo(-9, -6); c.lineTo(9, -6); c.lineTo(5, 7); c.lineTo(-5, 7); c.closePath(); c.fill(); c.stroke(); },
 };
 const careLabel = d => { const key = nextStep(d); return key === 'med' ? { pill: 'PILLS', shot: 'SHOT', wrap: 'BANDAGE' }[d.med] : key && STEPS[key].label.toUpperCase(); };
@@ -684,13 +686,16 @@ function promptFor(p) {
     return here || p.dog ? null : ['leash', 'Take down'];
   }
   if (coneTarget(p)) return ['use', 'Put cone on'];
-  const pass = nearPassThrough(p);
+  const pass = !armsFull(p) && nearPassThrough(p);
   if (pass) {
     if (pass.item && !p.item) return ['use', `Grab ${ITEMS[pass.item]}`];
     if (!pass.item && p.item && p.item !== 'mop') return ['use', 'Set on counter'];
     if (pass.item && p.item && p.item !== 'mop') return ['use', `Swap for ${ITEMS[pass.item]}`];
   }
-  const s = nearestSupply(p);
+  const s = !armsFull(p) && nearestSupply(p);
+  const cat = !p.dog && G.dogs.find(c => c.cat && ['free', 'waiting'].includes(c.state) && region(c) === region(p) && dist(p, onShelf(c) ? SHELVES[c.perch].floor : c) < 50);
+  if (cat && onShelf(cat)) return ['treat', 'Leave a treat, step away'];
+  if (cat && !p.item && !(cat.flee > 0)) return cat.stress >= CAT.hissAt && cat.eat <= 0 ? ['treat', 'Calm it with a treat'] : ['leash', 'Pick up'];
   return s && s !== BIN ? ['use', p.item === s.kind ? 'Put back' : `Take ${ITEMS[s.kind]}`] : null;
 }
 function drawPrompt(p) {
@@ -746,9 +751,9 @@ function drawLabels() {
   for (const { d } of doorViews) if (d.push > 0) { const [x, y] = screen(d.x, d.y, 1.25); meter(x, y, 50, d.push, '#ef4b4b'); }
   for (const d of G.dogs) {
     if (d.state === 'away' || d.state === 'home') continue;
-    let [x, y] = screen(d.x, d.y, 1.4 * LOOKS[d.look].size + (d.station ? stationViews[d.station.i].lift : 0)); const zoom = d.state === 'zoom';
+    let [x, y] = screen(d.x, d.y, 1.4 * LOOKS[d.look].size + (d.station ? stationViews[d.station.i].lift : onShelf(d) ? SHELF_UP : 0) + (G.players.some(p => p.dog === d && d.cat) ? 1.1 : 0)); const zoom = d.state === 'zoom';
     const step = STEPS[nextStep(d)], busy = d.station && step && step.at === d.station.kind && (step.hand || step.auto);
-    const kind = zoom || busy || (d.eat > 0 && !d.station) ? null : step ? careLabel(d) : d.wanted ? 'HOME' : d.need === 'food' ? 'FOOD' : d.need === 'play' ? 'PLAY' : null;
+    const kind = zoom || busy || (d.eat > 0 && !d.station) ? null : onShelf(d) || (d.cat && d.state === 'free' && d.stress >= CAT.hissAt) ? 'TREAT' : step ? careLabel(d) : d.wanted ? 'HOME' : d.need === 'food' ? 'FOOD' : d.need === 'play' ? 'PLAY' : null;
     const triage = d.urgent && G.t < d.triageUntil;
     ctx.font = font(13);
     y += slideDown(x, kind ? ctx.measureText(kind).width / 2 + 21 : 38, y - (triage ? (kind ? 60 : 34) : kind ? 42 : busy ? 23 : 6));
@@ -914,7 +919,7 @@ function buildViews() {
   mailman.root.visible = false;
   views = {
     players: G.players.map((p, i) => buildPlayerView(p, i)),
-    dogs: G.dogs.map(d => buildDog(d.look)),
+    dogs: G.dogs.map(d => d.cat ? buildCat(d.look) : buildDog(d.look)),
     owners: G.dogs.map((d, i) => [['#5a7fd0', '#e0a77c', '#3b2a20', ''], ['#8b62c4', '#f3c6a0', '#d99a3a', 'bun'], ['#e0912f', '#8a5a3c', '#231a16', 'cap'], ['#4f9a6a', '#c98d62', '#17110f', 'bun'], ['#d9608a', '#f0c09a', '#5a3320', ''], ['#4b5a78', '#a86f47', '#8f8a86', 'cap']][i % 6]).map(a => buildPerson(...a)),
     mailman,
   };
@@ -998,7 +1003,7 @@ function draw(realDt = 1 / 60) {
     if (p.treatCd > v.lastCd) v.throwT = 0.28;
     v.lastCd = p.treatCd;
     v.root.visible = mode !== 'menu';
-    animatePerson(v, p.stun > 0 ? 0 : speed, dt, { item: p.item, work: p.work, stun: p.stun > 0, slip: p.slip, run: p.run && !p.stun, leash: p.dog, reach: p.hold && p.hold.door.state === 'closed', phase: i });
+    animatePerson(v, p.stun > 0 ? 0 : speed, dt, { item: p.item || (armsFull(p) ? 'cat' : null), work: p.work, stun: p.stun > 0, slip: p.slip, run: p.run && !p.stun, leash: p.dog, reach: p.hold && p.hold.door.state === 'closed', phase: i });
   });
 
   G.dogs.forEach((d, i) => {
@@ -1006,14 +1011,16 @@ function draw(realDt = 1 / 60) {
     let at = d;
     if (d.state === 'home') { v.leave += dt; at = { x: 40 - v.leave * 70, y: 300 }; }
     v.root.visible = d.state !== 'away' && v.leave < 2.6;
-    v.lift = damp(v.lift, d.station ? stationViews[d.station.i].lift : 0, 14, dt);
+    v.lift = damp(v.lift, d.station ? stationViews[d.station.i].lift : onShelf(d) ? SHELF_UP : 0, 14, dt);
     const speed = track(v, at, dt);
     if (v.root.visible) {
       v.grow = Math.min(1, v.grow + dt * 3.5);
       v.root.scale.setScalar(LOOKS[d.look].size * (v.grow < 1 ? 0.2 + Math.sin(v.grow * 2.1) * 0.93 : 1));
       v.root.position.y = v.lift; dressDog(v, d);
       if (d.station) turn(v, 1.15, 12, dt); else if (speed > 12 && v.heading !== undefined) turn(v, v.heading, d.state === 'zoom' ? 24 : 11, dt); else turn(v, v.yaw, 1, dt);
-      animateDog(v, d, speed, dt);
+      const carrier = d.cat && G.players.find(p => p.dog === d);
+      if (carrier) holdCat(v, carrier);
+      if (d.cat) animateCat(v, d, speed, dt, !!carrier); else animateDog(v, d, speed, dt);
       if (mode === 'menu') {
         v.root.rotation.y = [.48, -.15, -.55][i];
         v.head.rotation.x -= .22;
@@ -1027,7 +1034,7 @@ function draw(realDt = 1 / 60) {
       animatePerson(o, os, dt, { wave: d.state !== 'home', phase: i * 2 });
     }
   });
-  G.players.forEach((p, i) => p.dog
+  G.players.forEach((p, i) => p.dog && !p.dog.cat
     ? drawLeash(leashes[i], p, views.players[i], views.dogs[p.dog.i]) : drawLeash(leashes[i], null));
   if (G.players.length < 2) drawLeash(leashes[1], null);
 
@@ -1054,9 +1061,9 @@ function draw(realDt = 1 / 60) {
     if (/^SHAKE/.test(f.text)) burst(f.x,f.y,['#75deff','#d8f3fa'],22,GEO.ball,.76,.12);
     else if (/^Dug a hole/.test(f.text)) burst(f.x,f.y,['#925736','#ac7044'],10,GEO.ball,.15,.1);
     else if (/^Splash/.test(f.text)) burst(f.x, f.y + 26, ['#7ed3ec', '#d8f3fa'], 14, GEO.ball, 0.2, 0.13);
-    else if (/POP|Bonk|^Oof/.test(f.text)) burst(f.x, f.y, ['#ffd84d', '#ffffff'], 12);
+    else if (/POP|Bonk|^Oof|HISSS|^Ouch/.test(f.text)) burst(f.x, f.y, ['#ffd84d', '#ffffff'], 12);
     else if (/ZOOMIES|Mailman/.test(f.text)) burst(f.x, f.y, ['#ffd84d', '#ff7a4d', '#ffffff'], 18, GEO.ball, 0.4, 0.18);
-    else if (/Good dog|All better|Coned/.test(f.text)) burst(f.x, f.y + 20, ['#ff6f8b', '#ff9db0'], 7, HEART, 1.3, 0.15);
+    else if (/Good dog|Purrr|All better|Coned/.test(f.text)) burst(f.x, f.y + 20, ['#ff6f8b', '#ff9db0'], 7, HEART, 1.3, 0.15);
     else if (/Squeaky|^Dry |sharp|Checked|X-ray clear|Clean|Triage/.test(f.text)) burst(f.x, f.y + 20, ['#ffd84d', '#ffffff', '#8fe0d6'], 14, GEO.ball, 1.2, 0.12);
     else if (/Fed|Played|zoomed out|went home/.test(f.text)) burst(f.x, f.y + 26, ['#ff6f8b', '#ff9db0'], 9, HEART, 0.9, 0.17);
     else if (/is here$|arrived/.test(f.text)) burst(45, f.y, ['#ffffff'], 8);

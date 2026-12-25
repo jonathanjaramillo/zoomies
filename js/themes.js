@@ -487,7 +487,19 @@ const THEMES = {
     },
   },
 };
-const WING_THEMES = { Boarding: 'country', Grooming: 'blossom', 'Vet office': 'seaside', Emergency: 'city' };
+// Exotics: the country plot at golden hour, with a plum and honey building.
+THEMES.exotic = { ...THEMES.country,
+  light: { ...DAY, sky: '#c9b26a', hemi: '#fff0dc', ground: '#a58aa8', sun: '#ffd9a0', sunPower: 2.45, glass: '#ffe0a3', glow: '#f2b04a', glowPower: .45 },
+  wall: '#f6e6f2', cap: '#6b4391', skirt: '#c9a2d6', post: '#6b4391', awning: ['#fff3dc', '#7a4fa3'],
+  hall: checker('#f5ead0', '#ead7e8'),
+  rooms: ['#cdb7e6', '#f3cf96', '#b9d8b4'], badges: ['#7a4fa3', '#c47a22', '#4d8f5b'],
+  trail: '#7a4fa33b', mat: ['#7a4fa3', '#ffe3a3'], beds: ['#7a5cc2', '#e08a3c', '#4d9f7a'], signFrame: '#ffe3a3',
+  sign(c, name) {
+    c.fillStyle = '#6b4391'; c.fillRect(0, 0, 1024, 200);
+    c.fillStyle = '#ffe3a3'; c.font = '900 104px ui-rounded, system-ui, sans-serif'; c.fillText(name, 512, 74);
+    c.fillStyle = '#fff6fb'; c.font = '800 50px ui-rounded, system-ui, sans-serif'; c.letterSpacing = '8px'; c.fillText('ZOOMIES ER', 516, 158);
+  } };
+const WING_THEMES = { Boarding: 'country', Grooming: 'blossom', 'Vet office': 'seaside', Emergency: 'city', Exotics: 'exotic' };
 
 /* ---------- Switching ---------- */
 let theme = null;

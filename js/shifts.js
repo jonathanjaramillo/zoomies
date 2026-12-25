@@ -34,7 +34,7 @@ function shiftRoster(slots, seed) {
   for (const slot of roster) {
     // Danes take longer to lead and operate on. Preserve their workload.
     if (slot.id === 'dane') continue;
-    add(patients, slot.plan.length ? 'care' : 'boarding', slot);
+    add(patients, (BREEDS[slot.id].cat ? 'cat ' : '') + (slot.plan.length ? 'care' : 'boarding'), slot);
   }
   for (const group of patients.values()) {
     const ids = shuffled(group.map(s => s.id), random);
@@ -79,7 +79,7 @@ function prepareShift(index) {
     ? shuffled(G.dogs.filter(d => d.plan.includes('xray')))[0] : null;
   for (const d of G.dogs) {
     d.boarding = !d.plan.length;
-    d.stubborn = shiftChoice === 'stubborn' || d.id === 'corgi' || d.id === 'dane';
+    d.stubborn = !d.cat && (shiftChoice === 'stubborn' || d.id === 'corgi' || d.id === 'dane');
     d.nextStop = d.arriveAt + 3;
     d.outside = d.dig = d.resist = d.splash = 0;
     if (d === objectPatient) {
@@ -87,8 +87,8 @@ function prepareShift(index) {
     }
   }
 }
-function dogSnapshot({plan, outside, dig, resist, splash, diagnosis, stubborn}) {
-  return {plan, outside, dig, resist, splash, diagnosis, stubborn};
+function dogSnapshot({plan, outside, dig, resist, splash, diagnosis, stubborn, perch, flee}) {
+  return {plan, outside, dig, resist, splash, diagnosis, stubborn, perch, flee};
 }
 function treatmentResult(d, key) {
   if (key === 'xray' && d.object) {
@@ -154,7 +154,7 @@ function updateMischief(d, dt) {
   d.splash = G.t + .65;
   say(d.x,d.y,'SHAKE!', '#80efff');
   for (const o of G.dogs) {
-    if (o === d || !present(o) || region(o) !== region(d) || dist(d,o)>106 || o.wet) continue;
+    if (o === d || o.cat || !present(o) || region(o) !== region(d) || dist(d,o)>106 || o.wet) continue;
     o.shakeIn = 0;
     o.wet = true; // Secondary splashes never cause an endless chain.
     o.airDry = G.t + 10;

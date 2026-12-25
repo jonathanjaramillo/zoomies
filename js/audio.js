@@ -48,6 +48,22 @@ const gameSound = (() => {
           .catch(() => console.warn('Could not decode',name));
       }
     }
+    if (!tracks.meow) {
+      // Two cat voices made here rather than recorded: a sliding "mee-ow", and a breathy hiss.
+      const rate = context.sampleRate, make = (seconds, fn) => {
+        const b = context.createBuffer(1, Math.floor(seconds * rate), rate), out = b.getChannelData(0);
+        for (let i = 0; i < out.length; i++) out[i] = fn(i / rate, i / out.length);
+        return b;
+      };
+      let phase = 0, prev = 0;
+      tracks.meow = make(.55, (t, k) => {
+        phase += (430 + 330 * Math.sin(Math.PI * Math.min(1, k * 1.25)) - 90 * k) / rate;
+        let v = 0; const open = Math.sin(Math.PI * k);
+        for (let h = 1; h <= 7; h++) v += Math.sin(2 * Math.PI * phase * h) / (h * (h > 2 ? 1.6 - open * .8 : 1));
+        return v * .34 * Math.min(1, k * 9) * Math.pow(1 - k, .7);
+      });
+      tracks.hiss = make(.5, (t, k) => { const n = Math.random() * 2 - 1, v = n - prev; prev = n; return v * .42 * Math.min(1, k * 14) * (1 - k); });
+    }
     if (context.state === 'suspended') context.resume().catch(()=>{});
   }
   for (const event of ['pointerdown','keydown','click']) addEventListener(event,unlock,{capture:true});
@@ -133,19 +149,24 @@ const gameSound = (() => {
         const voice = { golden: ['beagle', .88], chihuahua: ['terrier', 1.38], dane: ['husky', .72], dachshund: ['beagle', 1.24], shepherd: ['husky', .84] }[d.id] || [d.id, 1];
         if ((d.state==='waiting' && old.state!=='waiting') || d.barkIn > old.bark)
           effect(voice[0],.32,voice[1]*(d.look===d.id?1:1.1),1);
+        if (d.cat) {
+          const tone = { tabby: 1, siamese: 1.22, tuxedo: .86 }[d.id];
+          if ((d.state==='waiting' && old.state!=='waiting') || (d.need && !old.need) || (d.flee > 0 && !(old.flee > 0))) effect('meow',.3,tone * (d.flee > 0 ? 1.35 : 1),.6);
+          if (d.stress>=CAT.hissAt && old.stress<CAT.hissAt) effect('hiss',.4,1,.6);
+        }
         if (d.eat > (old.eat || 0)) effect('crunch',.46);
         if (d.state==='zoom' && old.state!=='zoom') effect('skid',.38);
         if (d.stress>=TUNE.bowAt && old.stress<TUNE.bowAt) effect('alert',.28,.92,1);
-        if (d.stress>=TUNE.wiggleAt && d.stress<TUNE.bowAt && old.stress<TUNE.wiggleAt)
+        if (!d.cat && d.stress>=TUNE.wiggleAt && d.stress<TUNE.bowAt && old.stress<TUNE.wiggleAt)
           effect('whine',.48,{husky:.82,beagle:.95,corgi:.89,poodle:1.1,terrier:1.24,golden:.86,chihuahua:1.38,dane:.7,dachshund:1.22,shepherd:.8}[d.id]||1,2);
-        if (d.state!=='station' && Math.hypot(d.x-old.x,d.y-old.y)>.35) {
+        if (d.state!=='station' && !(d.cat && d.state==='leashed') && Math.hypot(d.x-old.x,d.y-old.y)>.35) {
           walking = true;
           running ||= d.state==='zoom';
           old.until = G.t+.11;
         }
         walking ||= old.until > G.t;
       }
-      Object.assign(old,{x:d.x,y:d.y,state:d.state,stress:d.stress,bark:d.barkIn,eat:d.eat});
+      Object.assign(old,{x:d.x,y:d.y,state:d.state,stress:d.stress,bark:d.barkIn,eat:d.eat,need:d.need,flee:d.flee});
     });
     loop('paws',walking,.16);
     if (walking && loops.has('paws')) loops.get('paws').source.playbackRate.value = running ? 1.55 : 1;

@@ -19,6 +19,8 @@ function statusOf(d) {
   if (d.state === 'away') return `Arrives in ${Math.ceil(d.arriveAt-G.t)}s`;
   if (d.state === 'home') return 'Went home';
   if (d.state === 'zoom') return 'ZOOMIES!';
+  const cat = d.cat && catStatus(d);
+  if (cat) return cat;
   if (d.resist > 0) return 'Stubborn! Treat or wait';
   if (d.dig > 0) return 'Digging! Leash now';
   if (d.state === 'free' && d.outside >= (G.perks.fence ? 18 : 10)) return 'Bring inside!';
@@ -116,6 +118,12 @@ function avatarPicker(label = 'Your avatar') {
     `<button type="button" class="av-btn" data-avatar="${i}" aria-pressed="${i === chosenAvatar}">${avatarSvg(a)}<span>${a.name}</span></button>`
   ).join('')}</div></div>`;
 }
+function headcount(list) {
+  const cats = list.filter(d => BREEDS[d.id].cat).length, dogs = list.length - cats;
+  return [cats && `${cats} cat${cats > 1 ? 's' : ''}`, dogs && `${dogs} dog${dogs > 1 ? 's' : ''}`].filter(Boolean).join(' · ');
+}
+const sentHome = () => G.dogs.some(d => d.cat) ? 'Pets sent home' : 'Dogs sent home';
+const hissLine = () => G.stats.hisses ? `<li>Hisses and scratches: ${G.stats.hisses}</li>` : '';
 function showLevels() {
   if (mode !== 'menu') attract();
   playerCount = netCoop.isOnline ? 2 : 1;
@@ -130,7 +138,7 @@ function showLevels() {
       if (l.wing !== wing) return '';
       const open = isOpen(playerCount, i), b = best(playerCount, i), cfg = playerCount === 1 ? l.one : l.two;
       return `<button class="level" data-level="${i}" ${open ? '' : 'disabled'}><b class="num">${i + 1}</b>
-        <span class="info"><b>${l.name}${l.open ? " ⚡" : ""}</b><small>${open ? `${cfg.dogs.length} dogs${b.score ? ` · best ${b.score}` : ''}` : 'Earn a star above'}</small></span>${open ? starRow(b.stars) : '<span class="lock" aria-hidden="true"></span>'}</button>`;
+        <span class="info"><b>${l.name}${l.open ? " ⚡" : ""}</b><small>${open ? `${headcount(cfg.dogs)}${b.score ? ` · best ${b.score}` : ''}` : 'Earn a star above'}</small></span>${open ? starRow(b.stars) : '<span class="lock" aria-hidden="true"></span>'}</button>`;
     }).join('')}</section>`).join('')}</div>
     <button class="plain" data-back>Back</button></div>`;
   overlay.hidden = false;
@@ -184,10 +192,10 @@ function syncClientOverlay() {
     panel.innerHTML = `<p class="wing">Level ${levelIndex + 1} · ${LEVELS[levelIndex].name} · Online Co-op</p>
       <h1>${missed ? 'Shift over' : 'Everyone went home'}</h1>${starRow(stars, 'big')}
       <p>Final score: <b>${total}</b></p>
-      <ul><li>Dogs sent home: ${s.home} of ${G.dogs.length}${missed ? ` (-${missed * 50})` : ''}</li>${bonus ? `<li>Time bonus: +${bonus}</li>` : ''}
+      <ul><li>${sentHome()}: ${s.home} of ${G.dogs.length}${missed ? ` (-${missed * 50})` : ''}</li>${bonus ? `<li>Time bonus: +${bonus}</li>` : ''}
       ${s.triage ? `<li>ER triage bonuses: ${s.triage} (+${TUNE.triageBonus * s.triage})</li>` : ''}
       ${s.mopped ? `<li>Puddles mopped: ${s.mopped}</li>` : ''}
-      <li>Zoomies: ${s.zoomies}${s.caught ? `, caught ${s.caught}` : ''}${s.yardBurns ? `, burned off in the yard ${s.yardBurns}` : ''}</li><li>Escapes: ${s.escapes}</li></ul>
+      <li>Zoomies: ${s.zoomies}${s.caught ? `, caught ${s.caught}` : ''}${s.yardBurns ? `, burned off in the yard ${s.yardBurns}` : ''}</li><li>Escapes: ${s.escapes}</li>${hissLine()}</ul>
       <p class="net-status">Waiting for Host...</p><button data-disconnect class="second">Disconnect</button>`;
     overlay.hidden = false;
   }
@@ -230,6 +238,7 @@ function guide() {
       <li><b>Boarding:</b> latch dogs in kennels, bring FOOD, and walk them to the yard to PLAY.</li>
       <li><b>Grooming, Vet &amp; ER:</b> follow each ticket. Grab the mop to clear puddles, pass supplies over the ER counter, and use cones to quiet barking dogs.</li>
       <li>A full stress bar means <b>zoomies</b>, and they spread. Throw a treat, then leash the dog while it eats, or have two players corner it.</li>
+      <li><b>Cats:</b> no leash. Walk up and pick them up. Running or a nearby dog makes them bolt. One on a high shelf comes down for a treat if you step away.</li>
       <li><b>HOME:</b> bring the dog to the front door. Send everyone home early for a time bonus.</li>
     </ul><button data-back>Back</button>`;
   overlay.hidden = false;
@@ -243,12 +252,12 @@ function endGame() {
   panel.innerHTML = `<p class="wing">Level ${i + 1} · ${LEVELS[i].name}</p>
     <h1>${missed ? 'Shift over' : 'Everyone went home'}</h1>${starRow(stars, 'big')}
     <p>Final score: <b>${total}</b>${newBest ? ' <b class="best">New best!</b>' : ''}${goal ? `<br>${goal - total} more for ${stars + 1} star${stars ? 's' : ''}` : ''}</p>
-    <ul><li>Dogs sent home: ${s.home} of ${G.dogs.length}${missed ? ` (-${missed * 50})` : ''}</li>${bonus ? `<li>Time bonus: +${bonus}</li>` : ''}
+    <ul><li>${sentHome()}: ${s.home} of ${G.dogs.length}${missed ? ` (-${missed * 50})` : ''}</li>${bonus ? `<li>Time bonus: +${bonus}</li>` : ''}
     ${G.level.callTime ? `<li>Priority calls completed: ${s.calls} (+${20*s.calls})</li>` : ''}
     ${s.triage ? `<li>ER triage bonuses: ${s.triage} (+${TUNE.triageBonus * s.triage})</li>` : ''}
     ${s.mopped ? `<li>Puddles mopped: ${s.mopped}</li>` : ''}
     ${s.slips ? `<li>Slips: ${s.slips}</li>` : ''}
-    ${care ? `<li>Grooming and vet steps done: ${s.steps}</li>` : ''}<li>Zoomies: ${s.zoomies}${s.caught ? `, caught ${s.caught}` : ''}${s.yardBurns ? `, burned off in the yard ${s.yardBurns}` : ''}</li><li>Escapes: ${s.escapes}</li></ul>
+    ${care ? `<li>Grooming and vet steps done: ${s.steps}</li>` : ''}<li>Zoomies: ${s.zoomies}${s.caught ? `, caught ${s.caught}` : ''}${s.yardBurns ? `, burned off in the yard ${s.yardBurns}` : ''}</li><li>Escapes: ${s.escapes}</li>${hissLine()}</ul>
     ${next ? `<button data-level="${i + 1}">Next level</button>` : ''}<button data-level="${i}" class="${next ? 'second' : ''}">Play again</button><button data-levels class="second">Levels</button>`;
   overlay.hidden = false;
   if (netCoop.isOnline && netCoop.role === 'host') netCoop.pushSnapshot(true);
