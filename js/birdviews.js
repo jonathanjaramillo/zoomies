@@ -10,7 +10,7 @@ Object.assign(LOOKS, {
   canary1:    { size: 0.84, coat: '#ef8f3a', under: '#f7ab62', wing: '#d97825', band: '#ffe0bd', tail: '#cf6f1f', face: '#f39a48', beak: '#f4c0a0', long: 0.24 },
 });
 const PERCH_UP = 1.72, CAGE_UP = 0.92, AIR_UP = 2.15;
-const birdUp = d => d.air ? AIR_UP : roosting(d) ? PERCH_UP : inCage(d) ? CAGE_UP : 0;
+const birdUp = d => d.air ? AIR_UP : roosting(d) ? PERCH_UP : inCage(d) ? CAGE_UP : riding(d) ? 0.54 * LOOKS[G.dogs[d.ride].look].size : 0;
 const RING = new THREE.RingGeometry(0.9, 1, 48);
 
 function buildBird(look) {
@@ -71,6 +71,7 @@ function animateBird(v, d, speed, dt, held) {
   const loud = d.squawk > 0, warn = d.warn > 0, eat = d.eat > 0, sing = singing(d), big = calmMotion.matches ? 0.4 : 1;
   v.root.visible &&= !(covered(d) && cageViews[d.cage].drop > 0.8); // tucked away under the cover
   if (inCage(d) || roosting(d)) turn(v, Math.sin(clock * 0.3 + d.phase) * 0.7, 3, dt); // mostly facing us
+  if (riding(d)) turn(v, views.dogs[d.ride].yaw, 8, dt);
   v.flap = damp(v.flap, d.air ? 1 : loud ? 0.6 : d.grip > 0 ? 0.5 : 0, 12, dt);
   const beat = Math.sin(clock * (d.air ? 26 : 20)), breathe = Math.sin(clock * 3 + d.phase);
   v.body.position.y = d.air ? beat * -0.05 * big : sing ? Math.abs(Math.sin(clock * 5)) * 0.03 : 0;

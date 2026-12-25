@@ -27,6 +27,9 @@ function shiftRoster(slots, seed) {
   const roster = slots.map(slot => ({...slot, plan: slot.plan.slice()}));
   const coats = new Map();
   const patients = new Map();
+  // Only dogs and turtles take baths, and so on. Everybody can see the doctor.
+  const never = b => b.cat || b.bird ? ['bath','dry','heat'] : b.ham ? ['bath','dry','heat','trim'] : b.shell ? ['dry','trim'] : ['heat'];
+  const suits = (id,plan) => !plan.some(k => never(BREEDS[id]).includes(k));
   function add(pool, key, slot) {
     if (!pool.has(key)) pool.set(key, []);
     pool.get(key).push(slot);
@@ -49,7 +52,7 @@ function shiftRoster(slots, seed) {
     const a = pool.pop();
     const j = pool.findIndex(b => !!a.urgent === !!b.urgent && Math.abs(a.at-b.at) <= 40 &&
       Math.abs(a.plan.length-b.plan.length) <= 1 &&
-      Math.abs(duration(a.plan)-duration(b.plan)) <= 5 && a.plan.join() !== b.plan.join());
+      Math.abs(duration(a.plan)-duration(b.plan)) <= 5 && a.plan.join() !== b.plan.join() && suits(a.id,b.plan) && suits(b.id,a.plan));
     if (j < 0) continue;
     const [b] = pool.splice(j,1);
     if (random() < .5) [a.plan,b.plan] = [b.plan,a.plan];
@@ -75,8 +78,8 @@ function prepareShift(index) {
   G.events = { thunder: 0, nextThunder: G.level.rain ? 16 : Infinity,
     squirrel: 0, nextSquirrel: index || shiftChoice === 'squirrels' ? 24 : Infinity, holes: [] };
   // Exactly one extra operation in each ER roster, even with multiple scans.
-  const objectPatient = G.level.layout === 'er'
-    ? shuffled(G.dogs.filter(d => d.plan.includes('xray')))[0] : null;
+  const objectPatient = G.level.wing === 'Emergency'
+    ? shuffled(G.dogs.filter(d => (isDog(d) || d.cat) && d.plan.includes('xray')))[0] : null;
   for (const d of G.dogs) {
     d.boarding = !d.plan.length;
     d.stubborn = isDog(d) && (shiftChoice === 'stubborn' || d.id === 'corgi' || d.id === 'dane');
@@ -87,8 +90,8 @@ function prepareShift(index) {
     }
   }
 }
-function dogSnapshot({plan, outside, dig, resist, splash, diagnosis, stubborn, perch, flee, tank, climb, dash, pause, hide, cage, roost, air, coax, coaxer, warn, squawk}) {
-  return {plan, outside, dig, resist, splash, diagnosis, stubborn, perch, flee, tank, climb, dash, pause, hide, cage, roost, air, coax, coaxer, warn, squawk};
+function dogSnapshot({plan, outside, dig, resist, splash, diagnosis, stubborn, perch, flee, tank, climb, dash, pause, hide, cage, roost, air, coax, coaxer, warn, squawk, ride, prey}) {
+  return {plan, outside, dig, resist, splash, diagnosis, stubborn, perch, flee, tank, climb, dash, pause, hide, cage, roost, air, coax, coaxer, warn, squawk, ride, prey};
 }
 function treatmentResult(d, key) {
   if (key === 'xray' && d.object) {

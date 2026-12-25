@@ -46,6 +46,11 @@ function buildTurtle(look) {
   });
   // The same things that come and go on dogs
   const mud = group(torso), face = group(head), suds = group(torso), drops = group(torso), scarf = group(torso), bow = group(head), plaster = group(torso);
+  for (const [x, z, r] of [[0.2, 0.12, 0.1], [-0.16, -0.2, 0.12], [0.05, -0.02, 0.09], [-0.24, 0.1, 0.08], [0.16, -0.26, 0.08]])
+    part(mud, GEO.ball, '#6b4a30', [x, 0.03 + 0.29 * Math.sqrt(1 - (x / 0.36) ** 2 - (z / 0.42) ** 2), z], [r, r * 0.45, r]);
+  part(face, GEO.ball, '#6b4a30', [0.06, 0.13, 0.03], [0.07, 0.04, 0.07]);
+  for (let i = 0; i < 14; i++) part(suds, GEO.ball, '#ffffff', [Math.sin(i * 2.4) * 0.24, 0.27 + (i % 3) * 0.04, Math.cos(i * 1.9) * 0.28], 0.07 + (i % 4) * 0.02);
+  for (let i = 0; i < 9; i++) part(drops, GEO.ball, '#7ed3ec', [Math.sin(i * 0.7) * 0.36, 0.08 + (i % 3) * 0.05, Math.cos(i * 0.7) * 0.41], [0.03, 0.045, 0.03]);
   for (const a of [0.7, -0.7]) box(plaster, '#f3cfa4', 0.2, 0.03, 0.075, [0, 0.35, 0], 0.012).rotation.y = a;
   const cone = new THREE.Mesh(CONE, CONE_MAT); cone.scale.setScalar(0.55); cone.castShadow = true; head.add(cone);
   return { shell: true, extras: { mud, face, suds, drops, scarf, bow, plaster, cone, legs: [] }, lift: 0, root, body, torso, legs, tail, neck, head, lids,

@@ -84,6 +84,7 @@ function catStress(d) {
   const p = G.players.find(q => q.dog === d);
   if (p) rate += p.run && (p.dx || p.dy) ? CAT.runCarry : CAT.carry;
   if (dogNear(d, CAT.dogWorryRange)) rate += CAT.dogWorry * d.nerve;
+  if (d.state !== 'station' && hamsterNear(d)) rate += MIX.hamster;
   return rate;
 }
 function catTreat(d) {
@@ -100,6 +101,7 @@ function updateShelfCat(d, dt) {
 }
 function updateFloorCat(d, dt) {
   const before = region(d);
+  d.prey = null;
   d.spook = Math.max(0, d.spook - dt);
   if (d.flee > 0) {
     d.flee -= dt;
@@ -123,7 +125,7 @@ function updateFloorCat(d, dt) {
         G.treats.splice(G.treats.indexOf(treat), 1);
         d.eat = CAT.eat; d.stress = Math.max(0, d.stress - CAT.treatCalm); say(d.x, d.y - 20, 'Purrr...', '#c8f7a6');
       }
-    } else if (d.settle <= 0) {
+    } else if (d.settle <= 0 && !(d.stress < CAT.hissAt && stalk(d, dt))) {
       d.goalT -= dt;
       // Cats stay inside: they slip out of open rooms into the hall, and come back in from the yard.
       const to = before !== 'hall' && DOORS[before].state === 'open' ? 'hall' : before;
@@ -145,6 +147,7 @@ function checkSpooks(d) {
   if (o) startle(d, o, CAT.dogStress);
 }
 function updateCat(d, dt) {
+  if (d.state !== 'free' || onShelf(d)) d.prey = null;
   if (d.state === 'station') { updateStation(d, dt); return updateStress(d, dt); }
   if (d.state === 'free') {
     if (onShelf(d)) updateShelfCat(d, dt);
@@ -169,5 +172,6 @@ function catStatus(d) {
   if (d.flee > 0) return 'Spooked!';
   if (d.state === 'free' && d.eat > 0) return 'Purring. Pick it up now';
   if (d.state !== 'station' && d.stress >= CAT.hissAt) return 'Hissing! Give a treat';
+  if (d.state === 'free' && d.prey != null && !d.wanted && !d.need) return `Stalking ${G.dogs[d.prey].name}!`;
   if (d.state === 'waiting' && !nextStep(d)) return 'Needs a quiet room';
 }

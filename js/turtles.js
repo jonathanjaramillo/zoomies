@@ -102,7 +102,7 @@ function updateTurtle(d, dt) {
 function turtleStress(d) {
   if (d.state === 'waiting') return 0;
   return ((rushing(d) ? SHELL.rush : 0) + (dogBy(d) && d.state !== 'station' ? SHELL.dogWorry : 0)) * d.nerve +
-    (d.state === 'leashed' ? SHELL.carry : d.state === 'free' && region(d) === 'hall' && !d.need ? SHELL.hall : 0);
+    (riderOf(d) ? MIX.ride : 0) + (d.state === 'leashed' ? SHELL.carry : d.state === 'free' && region(d) === 'hall' && !d.need ? SHELL.hall : 0);
 }
 
 function turtleStatus(d) {
@@ -110,7 +110,7 @@ function turtleStatus(d) {
   if (d.state === 'station') return d.station.kind !== 'lamp' ? undefined : nextStep(d) === 'heat' ? 'Warming up...' : undefined;
   if (d.wanted || nextStep(d) || d.need) return d.stress >= TUNE.wiggleAt ? 'Nervous. Slow down!' : undefined;
   if (d.stress >= TUNE.wiggleAt) return 'Nervous. Slow down!';
-  return d.state === 'leashed' ? 'Enjoying the view' : 'Pottering about';
+  return riderOf(d) ? 'Giving a ride' : d.state === 'leashed' ? 'Enjoying the view' : 'Pottering about';
 }
 function turtleHint(p) {
   if (p.dog) return null;

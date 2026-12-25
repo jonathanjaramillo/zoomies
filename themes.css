@@ -18,7 +18,8 @@ body:not(.in-menu) .wing { color:var(--teal) }
 .wings section[data-wing="Vet office"] .num { background:#1f6fae; box-shadow:inset 0 0 0 3px #1f6fae,inset 0 0 0 4.5px #fff8e6ba }
 
 /* Exotics: plum and honey */
-body:not(.in-menu)[data-wing=Exotics] { --ink:#3b2454; --paper:#fffaf0; --teal:#7a4fa3; --yellow:#ffcf6b; --red:#8a5cb8 }
-body:not(.in-menu)[data-wing=Exotics] #stage:after { background:radial-gradient(ellipse at center,transparent 58%,#5a347033) }
-.wings section[data-wing=Exotics] { background:linear-gradient(#dcc6f0,#f6d596) }
-.wings section[data-wing=Exotics] .num { background:#7a4fa3; box-shadow:inset 0 0 0 3px #7a4fa3,inset 0 0 0 4.5px #fff8e6ba }
+body:not(.in-menu):is([data-wing=Exotics],[data-wing="Mixed company"]) { --ink:#3b2454; --paper:#fffaf0; --teal:#7a4fa3; --yellow:#ffcf6b; --red:#8a5cb8 }
+body:not(.in-menu):is([data-wing=Exotics],[data-wing="Mixed company"]) #stage:after { background:radial-gradient(ellipse at center,transparent 58%,#5a347033) }
+.wings section:is([data-wing=Exotics],[data-wing="Mixed company"]) { background:linear-gradient(#dcc6f0,#f6d596) }
+.wings section:is([data-wing=Exotics],[data-wing="Mixed company"]) .num { background:#7a4fa3; box-shadow:inset 0 0 0 3px #7a4fa3,inset 0 0 0 4.5px #fff8e6ba }
+.wings section[data-wing="Mixed company"] { background:linear-gradient(#f6d596,#b9d8b4) }

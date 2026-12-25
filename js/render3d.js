@@ -200,7 +200,7 @@ function buildClinic() {
   }
   const sign = paint(1024, 200, c => {
     c.textAlign = 'center'; c.textBaseline = 'middle';
-    theme.sign(c, LAYOUT === LAYOUTS.boarding ? '' : LAYOUT.sign);
+    theme.sign(c, LAYOUT.sign === 'BOARDING' ? '' : LAYOUT.sign);
   });
   box(clinic, theme.signFrame, 6.1, 1.3, 0.16, [wx(307), 1.35, wz(11)], 0.08);
   const face = new THREE.Mesh(new THREE.PlaneGeometry(5.8, 1.08), new THREE.MeshStandardMaterial(theme.signGlow ? { map: sign, emissiveMap: sign, emissive: '#ffffff', emissiveIntensity: theme.signGlow } : { map: sign }));
@@ -762,7 +762,7 @@ function drawLabels() {
   for (const { d } of doorViews) if (d.push > 0) { const [x, y] = screen(d.x, d.y, 1.25); meter(x, y, 50, d.push, '#ef4b4b'); }
   for (const d of G.dogs) {
     if (d.state === 'away' || d.state === 'home') continue;
-    let [x, y] = screen(d.x, d.y, 1.4 * LOOKS[d.look].size + (d.station ? stationViews[d.station.i].lift : onShelf(d) ? SHELF_UP : inTank(d) ? TANK_UP : d.bird ? birdUp(d) : 0) + (G.players.some(p => p.dog === d && !isDog(d)) ? 1.1 : 0)); const zoom = d.state === 'zoom';
+    let [x, y] = screen(d.x, d.y, 1.4 * LOOKS[d.look].size + (d.station ? stationViews[d.station.i].lift : onShelf(d) ? SHELF_UP : inTank(d) ? TANK_UP : d.bird ? birdUp(d) + (riding(d) ? 0.75 : 0) : 0) + (G.players.some(p => p.dog === d && !isDog(d)) ? 1.1 : 0)); const zoom = d.state === 'zoom';
     const step = STEPS[nextStep(d)], busy = d.station && step && step.at === d.station.kind && (step.hand || step.auto) && !hiding(d);
     const kind = hiding(d) ? 'HIDING' : d.warn > 0 ? 'CALM IT' : zoom || busy || d.air || (d.eat > 0 && !d.station) ? null : onShelf(d) || (d.cat && d.state === 'free' && d.stress >= CAT.hissAt) ? 'TREAT' : (d.ham && hamLabel(d)) ? hamLabel(d) : (d.bird && birdLabel(d)) ? birdLabel(d) : step ? careLabel(d) : d.wanted ? 'HOME' : d.need === 'food' ? 'FOOD' : d.need === 'play' ? 'PLAY' : null;
     const triage = d.urgent && G.t < d.triageUntil;

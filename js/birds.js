@@ -34,7 +34,7 @@ const birdAbove = p => G.dogs.find(d => roosting(d) && region(d) === region(p) &
 
 function ontoShoulder(p, d) {
   if (inCage(d)) G.covers[d.cage] = false; // the cover comes off to reach in
-  Object.assign(d, { state: 'leashed', cage: null, roost: null, air: false, coax: 0, coaxer: null, grip: 0, goal: null, eat: 0, x: p.x, y: p.y });
+  Object.assign(d, { state: 'leashed', cage: null, roost: null, ride: null, mount: null, air: false, coax: 0, coaxer: null, grip: 0, goal: null, eat: 0, x: p.x, y: p.y });
   p.dog = d; p.trail = [];
 }
 function intoCage(p, c) {
@@ -48,13 +48,14 @@ function takeOff(d, startled) {
   if (d.station) unseat(d);
   for (const p of G.players) if (p.dog === d) p.dog = null;
   if (inCage(d)) G.covers[d.cage] = false;
+  const from = d.ride, mount = startled && from == null ? mountFor(d) : null;
   const free = PERCHES.filter(q => !G.dogs.some(o => o !== d && (o.roost === q.i || (o.air && o.to === q.i))) && dist(q, d) > 30);
   const outside = region(d) === GATE || (startled && DOORS[GATE].state === 'open' && Math.random() < BIRD.yardChance);
   const near = free.filter(q => (q.room === GATE) === outside);
   const spots = (near.length ? near : free).sort((a, b) => dist(a, d) - dist(b, d));
   const spot = spots[startled ? Math.floor(Math.random() * spots.length) : 0];
-  Object.assign(d, { state: 'free', cage: null, roost: null, coax: 0, coaxer: null, goal: null, eat: 0,
-    air: !!spot, to: spot ? spot.i : null, dash: startled ? 1 : 0 });
+  Object.assign(d, { state: 'free', cage: null, roost: null, ride: null, mount: mount ? mount.i : null, coax: 0, coaxer: null, goal: null, eat: 0,
+    air: !!(spot || mount), to: spot ? spot.i : null, dash: startled ? 1 : 0 });
   if (startled) { G.stats.flights++; say(d.x, d.y - 24, 'Flap flap!', '#ffdf6b'); }
 }
 // A bird's version of the zoomies: first a warning, then the noise.
@@ -90,6 +91,7 @@ function offerTreat(p) {
     calmBird(pet);
   } else if (up) {
     if (p.dog) { say(p.x, p.y - 20, 'One pet at a time'); return true; }
+    if (catBelow(up)) return false; // so the treat is thrown instead, and the cat goes after it
     if (up.coaxer != null) return true;
     Object.assign(up, { coaxer: p.i, coax: 0, coaxAt: { x: p.x, y: p.y } });
     say(p.x, p.y - 30, 'Hold still...', '#c8f7a6');
@@ -113,14 +115,17 @@ function updateCoax(d, dt) {
   if (d.coaxer == null) return;
   const p = G.players[d.coaxer], stop = !p || p.stun > 0 || p.dog || dist(p, d.coaxAt) > 16;
   if (stop) { Object.assign(d, { coaxer: null, coax: 0 }); return p && say(p.x, p.y - 30, 'It got shy'); }
-  if (p.dx || p.dy) return;
+  if (p.dx || p.dy || catBelow(d)) return; // not with a cat waiting
   if ((d.coax += dt / (region(d) === GATE ? BIRD.yardCoax : BIRD.coax)) < 1) return;
   ontoShoulder(p, d); calmBird(d);
 }
 function updateFlight(d, dt) {
-  const q = PERCHES[d.to], k = dist(d, q), s = (d.dash ? BIRD.startled : BIRD.fly) * dt;
+  const t = d.mount != null && G.dogs[d.mount];
+  if (t && (t.state !== 'free' || (region(t) === GATE) !== (region(d) === GATE))) return takeOff(d); // its turtle has gone
+  const q = t || PERCHES[d.to], k = dist(d, q), s = (d.dash ? BIRD.startled : BIRD.fly) * dt;
   if (k > s) { d.x += (q.x - d.x) / k * s; d.y += (q.y - d.y) / k * s; return; }
-  Object.assign(d, { air: false, roost: q.i, dash: 0, x: q.x, y: q.y });
+  Object.assign(d, { air: false, roost: t ? null : q.i, ride: t ? t.i : null, mount: null, dash: 0, x: q.x, y: q.y });
+  if (t) say(d.x, d.y - 24, 'All aboard', '#c8f7a6');
 }
 function updateBird(d, dt) {
   d.squawk = Math.max(0, d.squawk - dt);
@@ -132,6 +137,7 @@ function updateBird(d, dt) {
   if (d.state === 'station') { updateStation(d, dt); return updateStress(d, dt); }
   if (d.air) updateFlight(d, dt);
   else if (roosting(d)) updateCoax(d, dt);
+  else if (riding(d)) updateRide(d);
   const p = d.state === 'leashed' && G.players.find(q => q.dog === d);
   if (p) {
     d.grip = p.run && (p.dx || p.dy) ? d.grip + dt : 0;
@@ -146,6 +152,7 @@ function birdRate(d) {
   if (covered(d)) return d.need ? BIRD.coveredNeed : BIRD.covered;
   if (d.need) return TUNE.stressNeed;
   if (inCage(d)) return d.id === 'canary' ? -1 : BIRD.caged;
+  if (riding(d)) return MIX.ride;
   return d.state === 'leashed' ? BIRD.shoulder : aloft(d) ? BIRD.roost : TUNE.stressLoose;
 }
 // Added to that, wherever it is.
@@ -153,15 +160,17 @@ function birdStress(d) {
   if (covered(d) || d.air) return 0;
   const here = region(d), rush = d.state !== 'leashed' && G.players.some(p => p.run && (p.dx || p.dy) && p.stun <= 0 && region(p) === here && dist(p, d) < BIRD.rushRange);
   const dog = d.state !== 'station' && G.dogs.some(o => isDog(o) && present(o) && o.state !== 'station' && region(o) === here && dist(o, d) < BIRD.dogWorryRange);
-  return (rush ? BIRD.rush * d.jumpy : 0) + (dog ? BIRD.dogWorry : 0);
+  return (rush ? BIRD.rush * d.jumpy : 0) + (dog ? BIRD.dogWorry : 0) + (d.state !== 'station' && catNear(d) ? MIX.catWorry : 0);
 }
 
 function birdStatus(d) {
   if (d.warn > 0) return inCage(d) ? 'Squawk coming! Cover it' : 'Squawk coming! Treat it';
   if (d.air) return 'Flying off!';
+  if (roosting(d) && catBelow(d)) return 'Cat below! Move it first';
   if (roosting(d)) return d.coaxer != null ? 'Coming down. Hold still' : region(d) === GATE ? 'Up in the yard' : 'Up high! Offer a treat';
   if (covered(d)) return d.need ? 'Hungry under there' : 'Napping under cover';
   if (d.need || d.wanted || nextStep(d)) return;
+  if (riding(d)) return 'Riding a turtle';
   if (d.state === 'waiting') return 'Needs a cage';
   if (singing(d)) return 'Singing';
   if (d.state === 'leashed') return 'Riding along';
@@ -183,6 +192,7 @@ function birdHint(p) {
   }
   if (p.dog?.bird) return p.dog.warn > 0 ? ['treat', 'Calm it with a treat'] : null;
   if (p.dog) return null;
+  if (up && catBelow(up)) return ['treat', 'Move the cat first'];
   if (up) return up.coaxer === p.i ? null : ['treat', 'Offer a treat, hold still'];
   return G.dogs.some(b => b.bird && ['free', 'waiting'].includes(b.state) && !aloft(b) && !inCage(b) && region(b) === region(p) && dist(b, p) < 50)
     ? ['leash', 'Onto your shoulder'] : null;

@@ -93,6 +93,12 @@ function animateCat(v, d, speed, dt, held) {
     leg.rotation.x = a; leg.scale.y = Math.max(0.2, 1 - v.loaf * 0.75);
   });
   const look = go < 0.2 && !eat && !cross ? Math.sin(clock * 0.7 + d.phase) * 0.4 : 0;
+  // Stalking: low and wiggling, eyes on whatever it wants
+  if (d.prey != null && d.state === 'free' && !run && !eat && !up) {
+    const o = G.dogs[d.prey];
+    if (go < 0.3) { turn(v, Math.atan2(o.x - d.x, o.y - d.y), 8, dt); v.body.rotation.z += Math.sin(clock * 15) * 0.05 * big; }
+    v.body.position.y -= 0.06;
+  }
   v.head.position.y = (eat ? 0.36 : 0.64) - v.arch * 0.08;
   v.head.rotation.set(eat ? 0.7 + Math.sin(clock * 18) * 0.12 : v.sit * 0.45 + v.held * 0.12, look * (1 - v.held * 0.5), d.need && go < 0.2 ? Math.sin(clock * 1.6 + d.phase) * 0.2 : 0);
   v.jaw.rotation.x = cross ? 0.7 : eat ? 0.2 + Math.sin(clock * 18) * 0.2 : 0;

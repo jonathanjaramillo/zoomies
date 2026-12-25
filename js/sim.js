@@ -147,7 +147,7 @@ function newGame(n, index = levelIndex, fromNet = false, rosterSeed = Math.floor
         settle: 0, playT: 0, goal: null, goalT: 0, pickCd: 6, barkIn: 2, zoomT: 0, yardT: 0, eat: 0, calm: false, bumpCd: 0,
         perch: null, perchT: 0, flee: 0, leap: null, spook: 0,
         tank: null, climb: 0, dash: 0, pause: 0, blockCd: 0, hide: 0,
-        cage: null, roost: null, air: false, to: null, coax: 0, coaxer: null, grip: 0, warn: 0, squawk: 0,
+        cage: null, roost: null, air: false, to: null, coax: 0, coaxer: null, grip: 0, warn: 0, squawk: 0, ride: null, mount: null, prey: null,
         phase: rand(0, 6) };
     }),
   };
@@ -252,7 +252,7 @@ function finishStep(d) {
   d.step++; d.prog = 0; G.stats.steps++;
   const message = treatmentResult(d, key);
   if (key === 'bath') soak(d);
-  if (key === 'dry') d.wet = false;
+  if (key === 'dry' || key === 'heat') d.wet = false;
   if (key === 'exam' && d.plan.includes('med')) d.med = ['pill', 'shot', 'wrap'][Math.floor(Math.random() * 3)];
   d.stress = Math.max(0, d.stress - 12);
   award({ x: d.x, y: d.y - (key === 'cone' ? 22 : 0) }, step.points, message || step.done); // a cone can tick along with the step before it
@@ -380,6 +380,7 @@ function pressLeash(p) {
     if ((spot.dog.cat || spot.dog.shell) && p.item) return say(p.x, p.y - 20, 'Hands full!');
     best = spot.dog; unseat(best); best.x = p.x; best.y = p.y;
   }
+  if (best?.shell && riderOf(best)) best = riderOf(best); // whoever is on top comes first
   if (!best) {
     const t = nearestTank(p), pet = t && tankPet(t);
     if (pet) return scoop(p, pet);

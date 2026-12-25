@@ -90,12 +90,14 @@ function updateLooseHam(d, dt) {
       const wall = d.blockCd <= 0 && G.players.find(p => p.stun <= 0 && !(p.run && (p.dx || p.dy)) && region(p) === region(d) &&
         dist(p, d) < HAM.block && (p.x - d.x) * hx + (p.y - d.y) * hy > 0);
       if (wall) { d.pause = HAM.blocked; return say(d.x, d.y - 20, 'Blocked! Scoop it', '#c8f7a6'); }
+      if (d.blockCd <= 0 && turtleWall(d, hx, hy)) { d.pause = HAM.blocked; return say(d.x, d.y - 20, 'Turtle roadblock! Scoop it', '#c8f7a6'); }
       if ((d.dash -= dt) <= 0) { Object.assign(d, { dash: 0, stress: 40, settle: 1.5, goal: null }); say(d.x, d.y - 20, 'Out of puff'); return; }
     }
     walk(d, d.goal, (d.dash > 0 ? HAM.dash : HAM.scurry) * quick, dt);
   }
   collide(d, false, true);
-  const chaser = !(d.dash > 0) && G.dogs.find(o => isDog(o) && ['free', 'zoom'].includes(o.state) && region(o) === region(d) && dist(o, d) < 32);
+  const chaser = !(d.dash > 0) && G.dogs.find(o => isDog(o) && ['free', 'zoom'].includes(o.state) && region(o) === region(d) && dist(o, d) < 32) ||
+    !(d.dash > 0) && G.dogs.find(o => hunting(o) && region(o) === region(d) && dist(o, d) < MIX.pounce);
   if (chaser) scamper(d);
 }
 function updateHam(d, dt) {

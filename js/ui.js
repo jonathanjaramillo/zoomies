@@ -85,11 +85,15 @@ function record(n, i, score, stars) {
   return record && b.score > 0;
 }
 // The first level of each wing is always open. The rest need a star on the one before.
-const isOpen = (n, i) => LEVELS[i].open || i === 0 || LEVELS[i].wing !== LEVELS[i - 1].wing || best(n, i - 1).stars > 0;
+const isOpen = (n, i) => LEVELS[i].open || LEVELS[i].wing !== LEVELS[levelBefore(i)]?.wing || best(n, levelBefore(i)).stars > 0;
 const starRow = (n, extra = '') => `<span class="stars ${extra}" role="img" aria-label="${n} of 3 stars">${[0, 1, 2].map(i => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span>`;
 // The menu backdrop: three dogs posing in the closed yard.
 function attract() {
+  // The levels change, the welcoming party does not.
+  const home = LEVELS[1], { one } = home;
+  home.one = { ...one, dogs: [board('husky', 0), board('dachshund', 7), board('terrier', 15)] };
   newGame(1, 1); mode = 'menu';
+  home.one = one;
   DOORS[GATE].state = 'closed';
   G.dogs.forEach((d, i) => Object.assign(d, { state: 'free', x: 754 + i * 46, y: [282, 305, 289][i], stress: 0 }));
 }
@@ -143,10 +147,11 @@ function showLevels() {
   panel.innerHTML = `<div class="levels">
     <div class="levels-top"><h1>Pick a shift</h1>${switcher}</div>
     ${avatarPicker()}
-    <div class="wings">${wings.map(wing => `<section data-wing="${wing}"><h2>${wing}</h2>${LEVELS.map((l, i) => {
+    <div class="wings">${wings.map(wing => `<section data-wing="${wing}"><h2>${wing}</h2>${LEVEL_ORDER.map(i => {
+      const l = LEVELS[i];
       if (l.wing !== wing) return '';
       const open = isOpen(playerCount, i), b = best(playerCount, i), cfg = playerCount === 1 ? l.one : l.two;
-      return `<button class="level" data-level="${i}" ${open ? '' : 'disabled'}><b class="num">${i + 1}</b>
+      return `<button class="level" data-level="${i}" ${open ? '' : 'disabled'}><b class="num">${levelNumber(i)}</b>
         <span class="info"><b>${l.name}${l.open ? " ⚡" : ""}</b><small>${open ? `${headcount(cfg.dogs)}${b.score ? ` · best ${b.score}` : ''}` : 'Earn a star above'}</small></span>${open ? starRow(b.stars) : '<span class="lock" aria-hidden="true"></span>'}</button>`;
     }).join('')}</section>`).join('')}</div>
     <button class="plain" data-back>Back</button></div>`;
@@ -188,7 +193,7 @@ function syncClientOverlay() {
   if (mode === 'menu') return showClientWaiting();
   if (mode === 'ready') {
     const l = LEVELS[levelIndex], c = G.cfg, tip = t => t.replace(/\{(\w+)\}/g, (_, k) => keyFor(k));
-    panel.innerHTML = `<p class="wing">${l.wing} · Level ${levelIndex + 1} · Online Co-op (P2)</p><h1>${l.name}</h1><p>${l.blurb}</p>
+    panel.innerHTML = `<p class="wing">${l.wing} · Level ${levelNumber(levelIndex)} · Online Co-op (P2)</p><h1>${l.name}</h1><p>${l.blurb}</p>
       <ul>${l.tips.map(t => `<li>${tip(t)}</li>`).join('')}</ul>
       <p class="net-status">Waiting for Host to start the shift...</p>
       <button data-disconnect class="second">Disconnect</button>`;
@@ -198,7 +203,7 @@ function syncClientOverlay() {
     overlay.hidden = false;
   } else if (mode === 'over') {
     const { missed, bonus, total, stars } = tally(), s = G.stats;
-    panel.innerHTML = `<p class="wing">Level ${levelIndex + 1} · ${LEVELS[levelIndex].name} · Online Co-op</p>
+    panel.innerHTML = `<p class="wing">Level ${levelNumber(levelIndex)} · ${LEVELS[levelIndex].name} · Online Co-op</p>
       <h1>${missed ? 'Shift over' : 'Everyone went home'}</h1>${starRow(stars, 'big')}
       <p>Final score: <b>${total}</b></p>
       <ul><li>${sentHome()}: ${s.home} of ${G.dogs.length}${missed ? ` (-${missed * 50})` : ''}</li>${bonus ? `<li>Time bonus: +${bonus}</li>` : ''}
@@ -229,9 +234,9 @@ function showIntro(n, i) {
   newGame(n, i); mode = 'ready';
   if (netCoop.isOnline && netCoop.role === 'host') netCoop.pushSnapshot(true);
   const l = LEVELS[i], c = G.cfg, tip = t => t.replace(/\{(\w+)\}/g, (_, k) => keyFor(k));
-  panel.innerHTML = `<p class="wing">${l.wing} · Level ${i + 1} · ${n > 1 ? 'Online co-op' : 'Solo'}</p><h1>${l.name}</h1><p>${l.blurb}</p>
+  panel.innerHTML = `<p class="wing">${l.wing} · Level ${levelNumber(i)} · ${n > 1 ? 'Online co-op' : 'Solo'}</p><h1>${l.name}</h1><p>${l.blurb}</p>
     <ul>${l.tips.map(t => `<li>${tip(t)}</li>`).join('')}</ul>
-    ${l.callTime ? '<p class="callTip"><b>★ Priority calls</b> · Finish the highlighted task in time for 20 points and −10 stress for every dog outside zoomies. No penalty for skipping.</p>' : ''}
+    ${l.callTime ? '<p class="callTip"><b>★ Priority calls</b> · Finish the highlighted task in time for 20 points and −10 stress for every animal outside zoomies. No penalty for skipping.</p>' : ''}
     ${shiftOptions(n,l)}
     <p class="goals">${c.stars.map((g, k) => `<span>${starRow(k + 1)}${g}</span>`).join('')}</p>
     <div class="actions"><button data-start>Start shift</button><button data-levels class="second">Levels</button></div>`;
@@ -258,10 +263,10 @@ function guide() {
 function endGame() {
   mode = 'over'; releaseAll();
   const { missed, bonus, total, stars } = tally(), s = G.stats, i = levelIndex, n = playerCount;
-  const newBest = record(n, i, total, stars), next = i + 1 < LEVELS.length && isOpen(n, i + 1);
+  const newBest = record(n, i, total, stars), after = levelAfter(i), next = after !== undefined && isOpen(n, after);
   const goal = G.cfg.stars[stars], care = G.dogs.some(d => d.plan.length);
   G.score = total;
-  panel.innerHTML = `<p class="wing">Level ${i + 1} · ${LEVELS[i].name}</p>
+  panel.innerHTML = `<p class="wing">Level ${levelNumber(i)} · ${LEVELS[i].name}</p>
     <h1>${missed ? 'Shift over' : 'Everyone went home'}</h1>${starRow(stars, 'big')}
     <p>Final score: <b>${total}</b>${newBest ? ' <b class="best">New best!</b>' : ''}${goal ? `<br>${goal - total} more for ${stars + 1} star${stars ? 's' : ''}` : ''}</p>
     <ul><li>${sentHome()}: ${s.home} of ${G.dogs.length}${missed ? ` (-${missed * 50})` : ''}</li>${bonus ? `<li>Time bonus: +${bonus}</li>` : ''}
@@ -270,7 +275,7 @@ function endGame() {
     ${s.mopped ? `<li>Puddles mopped: ${s.mopped}</li>` : ''}
     ${s.slips ? `<li>Slips: ${s.slips}</li>` : ''}
     ${care ? `<li>Grooming and vet steps done: ${s.steps}</li>` : ''}<li>Zoomies: ${s.zoomies}${s.caught ? `, caught ${s.caught}` : ''}${s.yardBurns ? `, burned off in the yard ${s.yardBurns}` : ''}</li><li>Escapes: ${s.escapes}</li>${hissLine()}</ul>
-    ${next ? `<button data-level="${i + 1}">Next level</button>` : ''}<button data-level="${i}" class="${next ? 'second' : ''}">Play again</button><button data-levels class="second">Levels</button>`;
+    ${next ? `<button data-level="${after}">Next level</button>` : ''}<button data-level="${i}" class="${next ? 'second' : ''}">Play again</button><button data-levels class="second">Levels</button>`;
   overlay.hidden = false;
   if (netCoop.isOnline && netCoop.role === 'host') netCoop.pushSnapshot(true);
 }

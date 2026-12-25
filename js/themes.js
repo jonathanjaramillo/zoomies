@@ -499,7 +499,7 @@ THEMES.exotic = { ...THEMES.country,
     c.fillStyle = '#ffe3a3'; c.font = '900 104px ui-rounded, system-ui, sans-serif'; c.fillText(name, 512, 74);
     c.fillStyle = '#fff6fb'; c.font = '800 50px ui-rounded, system-ui, sans-serif'; c.letterSpacing = '8px'; c.fillText('ZOOMIES ER', 516, 158);
   } };
-const WING_THEMES = { Boarding: 'country', Grooming: 'blossom', 'Vet office': 'seaside', Emergency: 'city', Exotics: 'exotic' };
+const WING_THEMES = { Boarding: 'country', Grooming: 'blossom', 'Vet office': 'seaside', Emergency: 'city', Exotics: 'exotic', 'Mixed company': 'exotic' };
 
 /* ---------- Switching ---------- */
 let theme = null;
