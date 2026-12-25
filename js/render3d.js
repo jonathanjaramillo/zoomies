@@ -627,6 +627,7 @@ function promptFor(p) {
     if (here && key === 'cone') return p.item === 'cone' ? ['use', 'Put cone on'] : null;
     return here || p.dog ? null : ['leash', 'Take down'];
   }
+  if (coneTarget(p)) return ['use', 'Put cone on'];
   const pass = nearPassThrough(p);
   if (pass) {
     if (pass.item && !p.item) return ['use', `Grab ${ITEMS[pass.item]}`];
@@ -663,9 +664,19 @@ function bubbleIcon(kind, x, y) {
   }
   ctx.restore();
 }
+// Tickets sit on top of these labels, so anything that would end up behind one slides down below it.
+let ticketBoxes = [];
+function measureTickets() {
+  ticketBoxes = [...ticketsEl.children].map(t => {
+    const r = t.getBoundingClientRect(), flag = t.lastElementChild;
+    return { left: r.left, right: r.right, bottom: flag.textContent ? flag.getBoundingClientRect().bottom : r.bottom };
+  }).filter(b => b.right > b.left);
+}
+const slideDown = (x, half, top) => ticketBoxes.reduce((s, b) => x + half > b.left && x - half < b.right ? Math.max(s, b.bottom + 7 - top) : s, 0);
 function drawLabels() {
   ctx.clearRect(0, 0, viewW, viewH);
   if (mode === 'menu' || mode === 'ready') return;
+  measureTickets();
   for (const q of G.counters) {
     const [x,y] = screen(q.x,q.y+23,0);
     const remaining = Math.ceil(stockPeriod-G.t%stockPeriod);
@@ -678,14 +689,17 @@ function drawLabels() {
   for (const { d } of doorViews) if (d.push > 0) { const [x, y] = screen(d.x, d.y, 1.25); meter(x, y, 50, d.push, '#ef4b4b'); }
   for (const d of G.dogs) {
     if (d.state === 'away' || d.state === 'home') continue;
-    const [x, y] = screen(d.x, d.y, 1.4 * LOOKS[d.look].size + (d.station ? stationViews[d.station.i].lift : 0)), zoom = d.state === 'zoom';
-    meter(x, y, 36, d.stress / 100, stressColor(d.stress));
+    let [x, y] = screen(d.x, d.y, 1.4 * LOOKS[d.look].size + (d.station ? stationViews[d.station.i].lift : 0)); const zoom = d.state === 'zoom';
     const step = STEPS[nextStep(d)], busy = d.station && step && step.at === d.station.kind && (step.hand || step.auto);
+    const kind = zoom || busy || (d.eat > 0 && !d.station) ? null : step ? careLabel(d) : d.wanted ? 'HOME' : d.need === 'food' ? 'FOOD' : d.need === 'play' ? 'PLAY' : null;
+    const triage = d.urgent && G.t < d.triageUntil;
+    ctx.font = font(13);
+    y += slideDown(x, kind ? ctx.measureText(kind).width / 2 + 21 : 38, y - (triage ? (kind ? 60 : 34) : kind ? 42 : busy ? 23 : 6));
+    meter(x, y, 36, d.stress / 100, stressColor(d.stress));
     if (busy) {
       const by = y - 15; pill(x, by, 76, 16, '#33291f'); pill(x, by, 70, 10, '#5a4d40');
       ctx.fillStyle = '#5fd0e6'; ctx.beginPath(); ctx.roundRect(x - 35, by - 5, Math.max(10, 70 * d.prog), 10, 5); ctx.fill();
     }
-    const kind = zoom || busy || (d.eat > 0 && !d.station) ? null : step ? careLabel(d) : d.wanted ? 'HOME' : d.need === 'food' ? 'FOOD' : d.need === 'play' ? 'PLAY' : null;
     if (kind) {
       const by = y - 25 + (calmMotion.matches ? 0 : Math.sin(clock * 5 + d.phase) * 2);
       ctx.font = font(13); const w = ctx.measureText(kind).width + 38;
@@ -693,7 +707,7 @@ function drawLabels() {
       bubbleIcon(kind, x - w / 2 + 16, by);
       ctx.fillStyle = '#33291f'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(kind, x - w / 2 + 30, by + 1);
     }
-    if (d.urgent && G.t < d.triageUntil) {
+    if (triage) {
       const left = Math.ceil(d.triageUntil - G.t), ty = y - (kind ? 50 : 24);
       ctx.font = font(11); const txt = `ER! ${left}s`, tw = ctx.measureText(txt).width + 16;
       pill(x, ty, tw + 2, 18, '#203e46'); pill(x, ty, tw, 15, '#e94f4f');
@@ -707,7 +721,7 @@ function drawLabels() {
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.font = font(19);
   for (const f of G.floats) {
     const half = ctx.measureText(f.text).width / 2 + 6; let [x, y] = screen(f.x, f.y, 1.6);
-    x = clamp(x, half, viewW - half); y = Math.max(16, y);
+    x = clamp(x, half, viewW - half); y = Math.max(16, y); y += slideDown(x, half, y - 12);
     ctx.globalAlpha = clamp(f.t * 2.5, 0, 1);
     ctx.lineWidth = 6; ctx.strokeStyle = '#33291f'; ctx.strokeText(f.text, x, y);
     ctx.fillStyle = f.color; ctx.fillText(f.text, x, y);

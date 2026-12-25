@@ -224,8 +224,22 @@ function finishStep(d) {
   if (key === 'dry') d.wet = false;
   if (key === 'exam' && d.plan.includes('med')) d.med = ['pill', 'shot', 'wrap'][Math.floor(Math.random() * 3)];
   d.stress = Math.max(0, d.stress - 12);
-  award(d, step.points, step.done);
+  award({ x: d.x, y: d.y - (key === 'cone' ? 22 : 0) }, step.points, step.done); // a cone can tick along with the step before it
   if (!nextStep(d)) d.pickupAt = G.t + 1.5; // all done, so the owner comes in
+  else if (nextStep(d) === 'cone' && d.coned) finishStep(d); // it already got its cone earlier
+}
+// Who a cone in hand would go on: a dog whose ticket asks for one first, then the closest.
+const wantsCone = d => d.plan.indexOf('cone') >= d.step;
+function coneTarget(p) {
+  if (p.item !== 'cone') return null;
+  return G.dogs.filter(d => present(d) && d.state !== 'zoom' && !d.coned && region(d) === region(p) && dist(d, p) < 58)
+    .sort((a, b) => wantsCone(b) - wantsCone(a) || dist(a, p) - dist(b, p))[0] || null;
+}
+function putCone(p, d) {
+  p.item = null; d.coned = true;
+  if (nextStep(d) === 'cone') finishStep(d);
+  else if (wantsCone(d)) say(d.x, d.y - 26, 'Cone on early!', '#c8f7a6'); // the ticket ticks when its turn comes
+  else award(d, 15, 'Coned!');
 }
 // Returns true when this press was about a dog on a station.
 function useStation(p) {
@@ -236,7 +250,7 @@ function useStation(p) {
     if (p.item === d.med) { p.item = null; finishStep(d); }
     else say(q.x, q.y, `Needs ${d.med === 'pill' ? '' : 'a '}${ITEMS[d.med]}`);
   } else if (key === 'cone') {
-    if (p.item === 'cone') { p.item = null; d.coned = true; finishStep(d); }
+    if (p.item === 'cone') putCone(p, d);
     else say(q.x, q.y, 'Needs a cone');
   } else if (STEPS[key].hand) p.work = q;
   return true;
@@ -253,10 +267,8 @@ function pressUse(p) {
   if (p.stun > 0) return;
   if (useStation(p)) return;
   if (p.item === 'mop' && mopNear(p, 46)) return;
-  if (p.item === 'cone') {
-    const target = G.dogs.find(d => present(d) && d.state !== 'zoom' && !d.coned && region(d) === region(p) && dist(d, p) < 58);
-    if (target) { p.item = null; target.coned = true; award(target, 15, 'Coned!'); return; }
-  }
+  const bare = coneTarget(p);
+  if (bare) return putCone(p, bare);
   const pass = nearPassThrough(p);
   if (pass && (pass.item || (p.item && p.item !== 'mop'))) {
     const prev = pass.item;
