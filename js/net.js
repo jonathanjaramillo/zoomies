@@ -5,7 +5,7 @@ const netCoop = (() => {
   let role = 'off', status = 'idle', transport = null;
   let pc = null, dc = null, onStatus = null;
   let gameId = 0, clientGameId = -1, snapAcc = 0, pingAcc = 0, pingMs = null;
-  let remoteMove = { dx: 0, dy: 0, run: false }, lastSentMove = { dx: 0, dy: 0, run: false, at: 0 };
+  let remoteMove = { dx: 0, dy: 0, run: false }, lastSentMove = { dx: 0, dy: 0, run: false, at: 0 }, remoteAvatar = null;
 
   function notify(msg) { if (onStatus) onStatus({ role, status, transport, pingMs, msg }); }
 
@@ -53,7 +53,11 @@ const netCoop = (() => {
 
   function wireChannel(ch) {
     dc = ch;
-    dc.onopen = () => { status = 'connected'; notify('Connected!'); if (role === 'host') pushSnapshot(true); };
+    dc.onopen = () => {
+      status = 'connected'; notify('Connected!');
+      if (role === 'host') pushSnapshot(true);
+      if (role === 'client' && typeof chosenAvatar === 'number') send({ t: 'av', av: chosenAvatar });
+    };
     dc.onclose = () => { if (status === 'connected') { status = 'disconnected'; notify('Partner disconnected'); } };
     dc.onmessage = e => { try { handleMessage(JSON.parse(e.data)); } catch {} };
   }
@@ -107,7 +111,7 @@ const netCoop = (() => {
     if (pc) { try { pc.close(); } catch {} }
     pc = null; dc = null;
     role = 'off'; status = 'idle'; transport = null; pingMs = null;
-    remoteMove = { dx: 0, dy: 0, run: false }; clientGameId = -1;
+    remoteMove = { dx: 0, dy: 0, run: false }; remoteAvatar = null; clientGameId = -1;
     if (!silent) notify('Disconnected');
   }
 
@@ -123,7 +127,7 @@ const netCoop = (() => {
         dx: p.dx, dy: p.dy, fx: p.face.x, fy: p.face.y,
         it: p.item, dg: p.dog ? p.dog.i : -1,
         hl: p.hold ? [p.hold.door.id, p.hold.t] : null,
-        wk: p.work ? p.work.i : -1, st: p.stun, sl: p.slip ? 1 : 0, rn: p.run ? 1 : 0, cd: p.treatCd,
+        wk: p.work ? p.work.i : -1, st: p.stun, sl: p.slip ? 1 : 0, rn: p.run ? 1 : 0, cd: p.treatCd, av: p.avatar ?? 0,
       })),
       dogs: G.dogs.map(d => ({
         x: Math.round(d.x * 10) / 10, y: Math.round(d.y * 10) / 10,
@@ -168,7 +172,7 @@ const netCoop = (() => {
       p.item = sp.it; p.dog = sp.dg >= 0 ? G.dogs[sp.dg] : null;
       p.hold = sp.hl ? { door: DOORS[sp.hl[0]], t: sp.hl[1], tapOpens: false } : null;
       p.work = sp.wk >= 0 ? STATIONS[sp.wk] : null;
-      p.stun = sp.st; p.slip = !!sp.sl; p.run = !!sp.rn; p.treatCd = sp.cd;
+      p.stun = sp.st; p.slip = !!sp.sl; p.run = !!sp.rn; p.treatCd = sp.cd; p.avatar = sp.av ?? i;
     });
     G.treats = s.tr.map(([x, y, fly, life]) => ({ x, y, fly, life }));
     G.puddles = s.pd.map(([x, y, life, r]) => ({ x, y, life, r }));
@@ -185,6 +189,10 @@ const netCoop = (() => {
     if (msg.t === 'ping') { send({ t: 'pong', ts: msg.ts }); return; }
     if (msg.t === 'pong') { pingMs = Math.max(1, Math.round(performance.now() - msg.ts)); notify(); return; }
     if (role === 'host') {
+      if (msg.t === 'av' && Number.isInteger(msg.av) && msg.av >= 0 && msg.av < AVATARS.length) {
+        remoteAvatar = msg.av;
+        if (G && G.players[1]) { G.players[1].avatar = msg.av; pushSnapshot(true); }
+      }
       if (msg.t === 'in') { remoteMove.dx = msg.dx; remoteMove.dy = msg.dy; remoteMove.run = !!msg.run; }
       if (msg.t === 'ev' && G) {
         if (msg.ev === 'pause' && (mode === 'play' || mode === 'paused')) { togglePause(); pushSnapshot(true); return; }
@@ -229,6 +237,9 @@ const netCoop = (() => {
     if (role !== 'client' || status !== 'connected') return;
     send({ t: 'ev', ev });
   }
+  function sendAvatar(av) {
+    if (role === 'client' && status === 'connected') send({ t: 'av', av });
+  }
   function onNewGame() { if (role === 'host') { gameId++; pushSnapshot(true); } }
 
   return {
@@ -237,9 +248,10 @@ const netCoop = (() => {
     get transport() { return transport; },
     get pingMs() { return pingMs; },
     get remoteMove() { return remoteMove; },
+    get remoteAvatar() { return remoteAvatar; },
     get isOnline() { return role !== 'off' && status === 'connected'; },
     hostWebRTC, acceptAnswer, joinWebRTC,
-    disconnect, tick, pushSnapshot, sendMove, sendEvent, onNewGame,
+    disconnect, tick, pushSnapshot, sendMove, sendEvent, sendAvatar, onNewGame,
     setOnStatus: cb => { onStatus = cb; },
   };
 })();

@@ -23,6 +23,18 @@ const LAYOUTS = {
     supplies: [['pill', 38], ['shot', 92], ['wrap', 146], ['cone', 200]] },
 };
 
+/* ---------- Player avatars ---------- */
+const AVATARS = [
+  { id: 'maya',  name: 'Maya',  shirt: '#ff5a5a', skin: '#f3c6a0', hair: '#7b3f22', style: 'bun' },
+  { id: 'devon', name: 'Devon', shirt: '#28b8ae', skin: '#a86f47', hair: '#2f221c', style: 'cap' },
+  { id: 'sam',   name: 'Sam',   shirt: '#3f8fb5', skin: '#e5b28a', hair: '#e6be63', style: 'beanie' },
+  { id: 'zoe',   name: 'Zoe',   shirt: '#8a6cc4', skin: '#7a4b32', hair: '#1f1918', style: 'curly' },
+  { id: 'leo',   name: 'Leo',   shirt: '#e8a832', skin: '#d9a47c', hair: '#3d281c', style: 'headband' },
+  { id: 'nora',  name: 'Nora',  shirt: '#49a87a', skin: '#f7d4bc', hair: '#c85a32', style: 'bob' },
+  { id: 'kai',   name: 'Kai',   shirt: '#d95b84', skin: '#cfa07a', hair: '#2e3b5c', style: 'cap' },
+  { id: 'alex',  name: 'Alex',  shirt: '#5c6898', skin: '#663d28', hair: '#d8dce2', style: 'beanie' },
+];
+
 /* ---------- Dogs ---------- */
 const BREEDS = {
   husky:   { breed: 'Husky',   names: ['Biscuit', 'Maple'],  trait: 'Picks latches if upset', excite: 1 },
@@ -33,6 +45,8 @@ const BREEDS = {
   golden:    { breed: 'Golden',     names: ['Sunny', 'Honey'],     trait: 'Calms nearby dogs',          excite: 0.85 },
   chihuahua: { breed: 'Chihuahua',  names: ['Bean', 'Pip'],        trait: 'Slips unlatched doors fast', excite: 1.25 },
   dane:      { breed: 'Great Dane', names: ['Moose', 'Atlas'],     trait: 'Heavy; 2 players work fast', excite: 0.9 },
+  dachshund: { breed: 'Dachshund',  names: ['Frankie', 'Schnitzel'], trait: 'Squeezes out & snacks fast', excite: 1.15 },
+  shepherd:  { breed: 'Shepherd',   names: ['Rex', 'Koda'],        trait: 'Watchdog; slows escapes',    excite: 0.9 },
 };
 
 /* ---------- Grooming and vet steps ----------
@@ -61,8 +75,8 @@ const LEVELS = [
     two: { seconds: 125, stress: 1, work: 1, dogs: [board('beagle', 0), board('corgi', 5), board('husky', 10)], pickups: [74, 82, 90], stars: [375, 650, 850] } },
   { wing: 'Boarding', name: 'Full house', layout: 'boarding', blurb: 'Three big personalities. One hallway.',
     tips: ['<b>FOOD:</b> take a bowl from the counter and press {use} at the glowing gate.', '<b>PLAY:</b> walk the dog to the yard. It also melts stress away.', 'A full stress bar means <b>zoomies</b>. Throw a treat with {treat}, then leash the dog while it eats.'],
-    one: { seconds: 180, stress: 1, work: 1.15, dogs: [board('husky', 0), board('beagle', 7), board('terrier', 15)], pickups: [120, 133, 146], stars: [375, 650, 850] },
-    two: { seconds: 180, stress: 1.15, work: 1, dogs: [board('husky', 0), board('beagle', 4), board('terrier', 9), board('corgi', 16)], pickups: [115, 125, 135, 145], stars: [525, 925, 1200] } },
+    one: { seconds: 180, stress: 1, work: 1.15, dogs: [board('husky', 0), board('dachshund', 7), board('terrier', 15)], pickups: [120, 133, 146], stars: [375, 650, 850] },
+    two: { seconds: 180, stress: 1.15, work: 1, dogs: [board('husky', 0), board('dachshund', 4), board('shepherd', 9), board('corgi', 16)], pickups: [115, 125, 135, 145], stars: [525, 925, 1200] } },
   { wing: 'Boarding', name: 'Howl night', layout: 'boarding', night: true, blurb: 'More dogs than hands.',
     tips: ['Zoomies spread, so keep excited dogs away from calm ones.', 'A dog that burns off its zoomies in the yard stays calm all day.', 'Two players can corner a zooming dog without a treat.'],
     one: { seconds: 200, stress: 1, work: 1.15, dogs: [board('husky', 0), board('corgi', 8), board('terrier', 18), board('beagle', 30)], pickups: [125, 140, 153, 166], stars: [500, 850, 1125] },
@@ -73,8 +87,8 @@ const LEVELS = [
     two: { seconds: 150, stress: 1.1, work: 1, dogs: [care('beagle', 0, 'bath dry'), care('corgi', 9, 'bath dry'), care('terrier', 24, 'bath dry'), care('husky', 40, 'bath dry'), care('poodle', 58, 'bath dry')], stars: [450, 775, 1050] } },
   { wing: 'Grooming', name: 'The full fluff', layout: 'salon', blurb: 'Wash, dry and style.',
     tips: ['After drying, take the dog to the grooming table and <b>hold {use}</b> to trim.', 'Dogs left on a table get nervous. Toss a treat to settle them.', 'Park waiting dogs in the kennels downstairs of the hallway.'],
-    one: { seconds: 180, stress: 1, work: 1.15, dogs: [care('poodle', 0, 'bath dry trim'), care('terrier', 25, 'bath dry trim'), care('beagle', 55, 'bath dry'), care('husky', 80, 'trim')], stars: [475, 800, 1050] },
-    two: { seconds: 180, stress: 1.15, work: 1, dogs: [care('poodle', 0, 'bath dry trim'), care('terrier', 8, 'bath dry trim'), care('husky', 24, 'bath dry trim'), care('beagle', 42, 'bath dry'), care('corgi', 60, 'bath dry trim'), care('poodle', 80, 'trim', 1)], stars: [675, 1150, 1525] } },
+    one: { seconds: 180, stress: 1, work: 1.15, dogs: [care('poodle', 0, 'bath dry trim'), care('dachshund', 25, 'bath dry trim'), care('beagle', 55, 'bath dry'), care('shepherd', 80, 'trim')], stars: [475, 800, 1050] },
+    two: { seconds: 180, stress: 1.15, work: 1, dogs: [care('poodle', 0, 'bath dry trim'), care('dachshund', 8, 'bath dry trim'), care('shepherd', 24, 'bath dry trim'), care('beagle', 42, 'bath dry'), care('corgi', 60, 'bath dry trim'), care('poodle', 80, 'trim', 1)], stars: [675, 1150, 1525] } },
   { wing: 'Grooming', name: 'Muddy Monday', layout: 'salon', rain: true, blurb: 'It rained all weekend.',
     tips: ['Some dogs are only boarding today. They still need food and play.', 'Shut the wash room gate before a wet dog finds the hallway.'],
     one: { seconds: 200, stress: 1.05, work: 1.15, dogs: [board('corgi', 0), care('husky', 8, 'bath dry trim'), care('poodle', 38, 'bath dry trim'), care('terrier', 70, 'bath dry')], pickups: [150], stars: [500, 850, 1125] },
@@ -124,10 +138,10 @@ LEVELS.push(
       'Use the <b>pass-through counter</b> on the pharmacy wall to hand supplies into the hall without opening the door.',
       'Grab the <b>mop</b> by the yard gate to wipe up slippery puddles. <b>Cones</b> quiet barking dogs too!'],
     one: { seconds: 190, stress: 1.0, work: 1.15, dogs: [
-      urgent('chihuahua', 0, 'exam med'), care('golden', 16, 'bath dry'), urgent('beagle', 36, 'exam cone'),
+      urgent('dachshund', 0, 'exam med'), care('golden', 16, 'bath dry'), urgent('shepherd', 36, 'exam cone'),
       care('poodle', 62, 'bath dry exam med'), board('chihuahua', 88, 1)], pickups: [152], stars: [625, 1050, 1400] },
     two: { seconds: 180, stress: 1.15, work: 1, dogs: [
-      urgent('chihuahua', 0, 'exam med'), care('golden', 6, 'bath dry'), urgent('beagle', 18, 'exam cone'),
+      urgent('dachshund', 0, 'exam med'), care('golden', 6, 'bath dry'), urgent('shepherd', 18, 'exam cone'),
       care('poodle', 34, 'bath dry exam med'), urgent('terrier', 54, 'exam xray med'),
       board('golden', 72, 1)], pickups: [142], stars: [825, 1375, 1800] } },
   { wing: 'Emergency', name: 'Stormy shift', layout: 'er', rain: true, mailman: true, callTime: 16,
@@ -148,12 +162,12 @@ LEVELS.push(
       'Put a <b>cone</b> on any barking Beagle (even if its ticket does not ask for one) to silence it.',
       'Keep the hallway clear when the mailman passes!'],
     one: { seconds: 220, stress: 1.05, work: 1.15, dogs: [
-      urgent('dane', 0, 'exam xray cone'), care('chihuahua', 16, 'bath dry exam med'), urgent('beagle', 38, 'exam med'),
-      care('golden', 60, 'bath dry'), urgent('husky', 86, 'exam xray med'), board('terrier', 108)], pickups: [176], stars: [775, 1300, 1700] },
+      urgent('dane', 0, 'exam xray cone'), care('dachshund', 16, 'bath dry exam med'), urgent('shepherd', 38, 'exam med'),
+      care('golden', 60, 'bath dry'), urgent('husky', 86, 'exam xray med'), board('chihuahua', 108)], pickups: [176], stars: [775, 1300, 1700] },
     two: { seconds: 205, stress: 1.2, work: 1, dogs: [
-      urgent('dane', 0, 'exam xray cone'), urgent('chihuahua', 6, 'exam med'), care('golden', 14, 'bath dry'),
+      urgent('dane', 0, 'exam xray cone'), urgent('dachshund', 6, 'exam med'), care('shepherd', 14, 'bath dry'),
       urgent('beagle', 28, 'exam cone'), care('poodle', 46, 'bath dry exam med'),
-      urgent('husky', 68, 'exam xray med'), care('dane', 92, 'exam cone', 1)], stars: [1000, 1650, 2150] } }
+      urgent('husky', 68, 'exam xray med'), care('golden', 92, 'exam cone', 1)], stars: [1000, 1650, 2150] } }
 );
 // Seconds allowed for an optional call. Keep the first shift of each wing quiet.
 for (const [i, seconds] of [[1,21],[2,16],[4,21],[5,17],[7,20],[8,16],[9,14]]) LEVELS[i].callTime = seconds;

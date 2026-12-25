@@ -311,6 +311,24 @@ function buildPerson(shirt, skin, hair, style) {
     part(head, GEO.ball, shirt, [0, 0.17, -0.02], [0.43, 0.29, 0.41]);
     part(head, GEO.cyl, shirt, [0, 0.19, 0.36], [0.24, 0.04, 0.2]);
   }
+  if (style === 'beanie') {
+    part(head, GEO.ball, shirt, [0, 0.18, -0.02], [0.44, 0.32, 0.42]);
+    part(head, GEO.ring, '#fffaf0', [0, 0.1, -0.01], [0.41, 0.41, 0.32], [Math.PI / 2, 0, 0]);
+    part(head, GEO.ball, '#fffaf0', [0, 0.5, -0.04], 0.12);
+  }
+  if (style === 'curly') {
+    for (const [x, y, z, s] of [[-0.26, 0.3, -0.05, 0.18], [0.26, 0.3, -0.05, 0.18], [0, 0.4, -0.04, 0.2], [-0.34, 0.12, -0.1, 0.16], [0.34, 0.12, -0.1, 0.16], [0, 0.26, -0.28, 0.19]])
+      part(head, GEO.ball, hair, [x, y, z], s);
+  }
+  if (style === 'bob') {
+    for (const s of [-1, 1]) part(head, GEO.ball, hair, [s * 0.34, -0.06, -0.08], [0.14, 0.3, 0.2]);
+    part(head, GEO.ball, hair, [0, -0.06, -0.28], [0.32, 0.28, 0.16]);
+  }
+  if (style === 'headband') {
+    part(head, GEO.ring, shirt, [0, 0.15, -0.01], [0.41, 0.41, 0.26], [Math.PI / 2 - 0.12, 0, 0]);
+    for (const [x, z] of [[-0.12, 0.04], [0, 0.02], [0.12, 0.04], [-0.06, -0.08], [0.06, -0.08]])
+      part(head, GEO.cone, hair, [x, 0.44, z], [0.08, 0.18, 0.08]);
+  }
   const hands = [-1, 1].map(s => part(body, GEO.ball, skin, [s * 0.44, 0.5, 0.08], 0.115));
   const items = {};
   for (const kind in ITEM_LOOKS) ITEM_LOOKS[kind](items[kind] = group(body, 0, 0.62, 0.5));
@@ -337,6 +355,10 @@ const LOOKS = {
   chihuahua1: { breed: 'chihuahua', size: 0.84, coat: '#3b3330', under: '#d9a473', leg: '#d9a473', long: 0.4,  eye: DARK, collar: '#ffcf53', ear: '#3b3330' },
   dane:       { breed: 'dane',      size: 1.58, coat: '#8a929e', under: '#b0b7c2', leg: '#8a929e', long: 0.56, eye: DARK, collar: '#c93434', saddle: '#555c66', ear: '#555c66' },
   dane1:      { breed: 'dane',      size: 1.56, coat: '#f4f0e8', under: '#fffaf2', leg: '#f4f0e8', long: 0.56, eye: DARK, collar: '#3f8fb5', saddle: '#2f2b28', ear: '#2f2b28' },
+  dachshund:  { breed: 'dachshund', size: 1.08, coat: '#9e4726', under: '#c46c3b', leg: '#9e4726', long: 0.78, eye: DARK, collar: '#ffcf53', ear: '#753118', short: 0.44 },
+  dachshund1: { breed: 'dachshund', size: 1.08, coat: '#2d2624', under: '#c47a3e', leg: '#c47a3e', long: 0.78, eye: DARK, collar: '#e94f64', ear: '#1f1a18', short: 0.44 },
+  shepherd:   { breed: 'shepherd',  size: 1.46, coat: '#c98842', under: '#e8c48a', leg: '#d99a4c', long: 0.54, eye: DARK, collar: '#237979', saddle: '#2b2522', ear: '#2b2522', mask: '#2b2522' },
+  shepherd1:  { breed: 'shepherd',  size: 1.44, coat: '#8b857e', under: '#d6cfc7', leg: '#a69f96', long: 0.54, eye: DARK, collar: '#c93434', saddle: '#262321', ear: '#262321', mask: '#262321' },
 };
 // The cone of shame
 const CONE = new THREE.CylinderGeometry(0.52, 0.27, 0.4, 28, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.12);
@@ -357,7 +379,7 @@ function buildDog(look) {
   const torso = group(body, 0, 0.44, 0);
   part(torso, GEO.ball, k.coat, [0, 0, 0], [0.27, 0.26, L]);
   part(torso, GEO.ball, k.under, [0, -0.06, 0.1], [0.24, 0.23, L * 0.86]);
-  if (id === 'beagle' || id === 'dane') part(torso, GEO.ball, k.saddle, [0, 0.06, -0.06], [0.265, 0.23, L * 0.68]);
+  if (id === 'beagle' || id === 'dane' || id === 'shepherd') part(torso, GEO.ball, k.saddle, [0, 0.06, -0.06], [0.265, 0.23, L * 0.68]);
   part(torso, GEO.ring, k.collar, [0, 0.13, L * 0.7], [0.21, 0.21, 0.3], [-0.5, 0, 0]);
   const legs = [[-1, 1], [1, 1], [-1, -1], [1, -1]].map(([s, f]) => {
     const g = group(body, s * 0.15, 0.34, f * L * 0.62);
@@ -369,6 +391,7 @@ function buildDog(look) {
   part(head, GEO.ball, k.coat, [0, 0, 0], [0.31, 0.28, 0.28]);
   part(head, GEO.ball, k.under, [0, -0.07, 0.1], [0.26, 0.19, 0.22]);
   part(head, GEO.ball, k.under, [0, -0.09, 0.27], [0.15, 0.12, 0.18]);
+  if (k.mask) part(head, GEO.ball, k.mask, [0, -0.075, 0.3], [0.16, 0.125, 0.175]);
   part(head, GEO.ball, DARK, [0, -0.03, 0.44], [0.065, 0.05, 0.045]);
   for (const s of [-1, 1]) {
     part(head, GEO.ball, '#ffffff', [s * 0.125, 0.06, 0.235], [0.065, 0.075, 0.04]);
@@ -380,10 +403,10 @@ function buildDog(look) {
   const tongue = part(jaw, GEO.ball, '#f2788f', [0.03, -0.02, 0.2], [0.055, 0.02, 0.13], [0.4, 0, 0]);
   const ears = [-1, 1].map(s => {
     const g = group(head, s * 0.2, 0.18, -0.02);
-    if (id === 'husky') {
-      part(g, GEO.cone, k.coat, [0, 0.13, 0], [0.11, 0.3, 0.08]);
-      part(g, GEO.cone, '#f6c9c0', [0, 0.11, 0.045], [0.06, 0.2, 0.045]);
-    } else if (id === 'beagle' || id === 'golden' || id === 'dane') part(g, GEO.ball, k.ear, [s * 0.11, -0.18, 0], [0.06, id === 'golden' ? 0.26 : 0.24, 0.13], [0, 0, s * 0.2]);
+    if (id === 'husky' || id === 'shepherd') {
+      part(g, GEO.cone, id === 'shepherd' ? k.ear : k.coat, [0, 0.15, 0], [0.11, id === 'shepherd' ? 0.34 : 0.3, 0.08]);
+      part(g, GEO.cone, id === 'shepherd' ? '#d9a46c' : '#f6c9c0', [0, 0.12, 0.045], [0.06, 0.21, 0.045]);
+    } else if (id === 'beagle' || id === 'golden' || id === 'dane' || id === 'dachshund') part(g, GEO.ball, k.ear, [s * 0.11, -0.18, 0], [0.06, id === 'dachshund' ? 0.28 : id === 'golden' ? 0.26 : 0.24, 0.13], [0, 0, s * 0.2]);
     else if (id === 'chihuahua') {
       part(g, GEO.cone, k.ear, [s * 0.12, 0.18, 0], [0.16, 0.36, 0.06], [0, 0, -s * 0.45]);
       part(g, GEO.cone, '#f6c9c0', [s * 0.12, 0.16, 0.035], [0.1, 0.24, 0.04], [0, 0, -s * 0.45]);
@@ -411,7 +434,10 @@ function buildDog(look) {
     part(tail, GEO.cyl, k.coat, [0, 0.1, -0.03], [0.035, 0.24, 0.035], [-0.2, 0, 0]);
     part(tail, GEO.ball, k.coat, [0, 0.27, -0.06], 0.13);
   } else if (id === 'corgi') part(tail, GEO.ball, k.under, [0, -0.02, 0.02], [0.12, 0.11, 0.1]);
-  else {
+  else if (id === 'shepherd') {
+    part(tail, GEO.cyl, k.coat, [0, 0.06, -0.1], [0.06, 0.36, 0.06], [-0.95, 0, 0]);
+    part(tail, GEO.ball, k.saddle, [0, 0.01, -0.27], [0.065, 0.11, 0.065]);
+  } else {
     part(tail, GEO.cyl, k.coat, [0, 0.14, -0.05], [0.045, 0.3, 0.045], [-0.3, 0, 0]);
     part(tail, GEO.ball, k.under, [0, 0.29, -0.1], [0.06, 0.09, 0.06]);
   }
@@ -759,6 +785,16 @@ function updateAtmosphere(dt) {
 /* ---------- Per-frame sync ---------- */
 let shown = null, views = null, clock = 0;
 const treatViews = new Map(), seenFloats = new Set();
+function buildPlayerView(p, i) {
+  const av = AVATARS[p.avatar ?? i] || AVATARS[i % AVATARS.length];
+  const v = buildPerson(av.shirt, av.skin, av.hair, av.style);
+  v.avatar = p.avatar ?? i;
+  v.lastCd = 0;
+  v.mark = part(v.root, new THREE.TorusGeometry(0.5, 0.045, 6, 32), av.shirt, [0, 0.03, 0], 1, [Math.PI / 2, 0, 0]);
+  v.mark.castShadow = false;
+  if (leashes[i]) leashes[i].forEach(l => { l.material = mat(av.shirt); });
+  return v;
+}
 function buildViews() {
   if (views) for (const v of [...views.players, ...views.dogs, ...views.owners, views.mailman]) discard(v.root);
   for (const m of treatViews.values()) scene.remove(m);
@@ -769,12 +805,11 @@ function buildViews() {
   box(mailman.body, '#8a5a34', 0.22, 0.32, 0.36, [-0.36, 0.42, 0], 0.04); // mail satchel
   mailman.root.visible = false;
   views = {
-    players: G.players.map((p, i) => i ? buildPerson('#28b8ae', '#a86f47', '#2f221c', 'cap') : buildPerson('#ff5a5a', '#f3c6a0', '#7b3f22', 'bun')),
+    players: G.players.map((p, i) => buildPlayerView(p, i)),
     dogs: G.dogs.map(d => buildDog(d.look)),
     owners: G.dogs.map((d, i) => [['#5a7fd0', '#e0a77c', '#3b2a20', ''], ['#8b62c4', '#f3c6a0', '#d99a3a', 'bun'], ['#e0912f', '#8a5a3c', '#231a16', 'cap'], ['#4f9a6a', '#c98d62', '#17110f', 'bun'], ['#d9608a', '#f0c09a', '#5a3320', ''], ['#4b5a78', '#a86f47', '#8f8a86', 'cap']][i % 6]).map(a => buildPerson(...a)),
     mailman,
   };
-  views.players.forEach((v, i) => { v.lastCd = 0; v.mark = part(v.root, new THREE.TorusGeometry(0.5, 0.045, 6, 32), ['#ff5a5a', '#28b8ae'][i], [0, 0.03, 0], 1, [Math.PI / 2, 0, 0]); v.mark.castShadow = false; });
 }
 function treatView() {
   const g = group(scene);
@@ -849,6 +884,7 @@ function draw(realDt = 1 / 60) {
   });
 
   G.players.forEach((p, i) => {
+    if (views.players[i].avatar !== (p.avatar ?? i)) { discard(views.players[i].root); views.players[i] = buildPlayerView(p, i); }
     const v = views.players[i], speed = track(v, p, dt);
     turn(v, p.work ? Math.atan2(p.work.x - p.x, p.work.y - p.y) : Math.atan2(p.face.x, p.face.y), 16, dt);
     if (p.treatCd > v.lastCd) v.throwT = 0.28;

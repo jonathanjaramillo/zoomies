@@ -10,6 +10,7 @@ const TUNE = {
   tapMax: 0.25,                  // a press shorter than this opens a shut door
   unlatchedEscape: 14,           // seconds for any dog to nudge open an unlatched door
   chihuahuaEscape: 4.5,          // chihuahuas slip unlatched doors much faster
+  dachshundEscape: 6.5,          // dachshunds squeeze past unlatched doors quickly
   goldenCalmRange: 175,          // distance at which a Golden Retriever calms other dogs
   goldenCalmRate: -1.8,          // stress per second removed by a nearby Golden
   daneLeashSlow: 0.72,           // speed multiplier when leading a Great Dane
@@ -103,7 +104,8 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 /* ---------- State ---------- */
-let G = null, mode = 'menu', playerCount = 1, levelIndex = 0, floatSeq = 1;
+let G = null, mode = 'menu', playerCount = 1, levelIndex = 0, floatSeq = 1, chosenAvatar = 0;
+try { const a = +localStorage.getItem('zoomies-er-avatar'); if (a >= 0 && a < AVATARS.length) chosenAvatar = a; } catch {}
 
 function newGame(n, index = levelIndex, fromNet = false) {
   playerCount = n; levelIndex = index;
@@ -118,9 +120,12 @@ function newGame(n, index = levelIndex, fromNet = false) {
     passThrough: LAYOUT.passThrough ? { x: LAYOUT.passThrough.x, y: LAYOUT.passThrough.y, item: null } : null,
     mailman: level.mailman ? { active: false, x: -72, y: -40, nextAt: 20, rang: false } : null,
     stats: { calls: 0, escapes: 0, zoomies: 0, caught: 0, yardBurns: 0, bestChain: 0, home: 0, steps: 0, slips: 0, mopped: 0, triage: 0 },
-    players: Array.from({ length: n }, (_, i) => ({
-      i, x: 330 + i * 50, y: 300, dx: 0, dy: 0, face: { x: 1, y: 0 }, color: ['#ff6b6b', '#4ecdc4'][i],
-      item: null, dog: null, hold: null, work: null, stun: 0, slip: false, safe: 0, run: false, treatCd: 0, trail: [], kx: 0, ky: 0 })),
+    players: Array.from({ length: n }, (_, i) => {
+      const av = i === 0 ? chosenAvatar : (typeof netCoop !== 'undefined' && netCoop.remoteAvatar != null ? netCoop.remoteAvatar : (chosenAvatar === 1 ? 0 : 1));
+      return {
+        i, avatar: av, x: 330 + i * 50, y: 300, dx: 0, dy: 0, face: { x: 1, y: 0 }, color: (AVATARS[av] || AVATARS[i]).shirt,
+        item: null, dog: null, hold: null, work: null, stun: 0, slip: false, safe: 0, run: false, treatCd: 0, trail: [], kx: 0, ky: 0 };
+    }),
     dogs: cfg.dogs.map((c, i) => {
       const b = BREEDS[c.id];
       return { ...b, id: c.id, look: c.id + (c.alt || ''), name: b.names[c.alt], i, x: 45, y: 268 + (i % 3) * 32, vx: 0, vy: 0,
@@ -435,7 +440,7 @@ function nearTreat(d) {
 function eatIfClose(d, t) {
   if (dist(d, t) > 16) return;
   G.treats.splice(G.treats.indexOf(t), 1);
-  d.eat = TUNE.treatEat;
+  d.eat = TUNE.treatEat * (d.id === 'dachshund' ? 0.65 : 1);
 }
 function updateFree(d, dt) {
   if (d.eat > 0) { d.eat -= dt; return; }
@@ -451,7 +456,11 @@ function updateFree(d, dt) {
         const picks = d.id === 'husky' && d.stress >= TUNE.huskyPickStress && d.pickCd <= 0;
         if (door.state === 'closed' || picks) {
           d.goal = door.inner; d.goalT = 0.5;
-          door.push += dt / (door.state === 'closed' ? (d.id === 'chihuahua' ? TUNE.chihuahuaEscape : TUNE.unlatchedEscape) : TUNE.huskyPick);
+          const guarded = G.dogs.some(o => o !== d && present(o) && o.id === 'shepherd' && o.state !== 'zoom' && region(o) === before);
+          const dur = door.state === 'closed'
+            ? (d.id === 'chihuahua' ? TUNE.chihuahuaEscape : d.id === 'dachshund' ? TUNE.dachshundEscape : TUNE.unlatchedEscape)
+            : TUNE.huskyPick;
+          door.push += dt * (guarded ? 0.5 : 1) / dur;
           if (door.push >= 1) {
             door.state = 'open'; door.push = 0; d.pickCd = TUNE.huskyCooldown;
             say(door.x, door.y, 'Door open!', '#ffb3a7');

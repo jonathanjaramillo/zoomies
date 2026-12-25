@@ -91,6 +91,27 @@ function showMenu() {
     <button data-solo>Play solo</button><button data-online class="online-btn">Online co-op</button><button data-guide>How to play</button></div>`;
   overlay.hidden = false;
 }
+function avatarSvg(a) {
+  const top = a.style === 'bun' ? `<circle cx="24" cy="7" r="6" fill="${a.hair}"/>`
+    : a.style === 'cap' ? `<path d="M11 19a13 11 0 0 1 26 0z" fill="${a.shirt}"/><rect x="14" y="16" width="22" height="4" rx="2" fill="${a.shirt}"/>`
+    : a.style === 'beanie' ? `<path d="M11 20a13 12 0 0 1 26 0z" fill="${a.shirt}"/><rect x="10" y="17" width="28" height="4" rx="2" fill="#fffaf0"/><circle cx="24" cy="7" r="4.5" fill="#fffaf0"/>`
+    : a.style === 'curly' ? `<circle cx="13" cy="14" r="6" fill="${a.hair}"/><circle cx="24" cy="10" r="7" fill="${a.hair}"/><circle cx="35" cy="14" r="6" fill="${a.hair}"/>`
+    : a.style === 'bob' ? `<rect x="10" y="15" width="7" height="17" rx="3.5" fill="${a.hair}"/><rect x="31" y="15" width="7" height="17" rx="3.5" fill="${a.hair}"/>`
+    : `<rect x="11" y="15" width="26" height="4.5" rx="2" fill="${a.shirt}"/><polygon points="18,15 21,7 24,15" fill="${a.hair}"/><polygon points="24,15 27,7 30,15" fill="${a.hair}"/>`;
+  return `<svg viewBox="0 0 48 48" width="38" height="38" aria-hidden="true">
+    <path d="M9 48c1-10 7-15 15-15s14 5 15 15z" fill="${a.shirt}"/>
+    <circle cx="24" cy="23" r="12" fill="${a.hair}"/>
+    ${top}
+    <circle cx="24" cy="24" r="10" fill="${a.skin}"/>
+    <circle cx="20.5" cy="23.5" r="1.4" fill="#2b2622"/><circle cx="27.5" cy="23.5" r="1.4" fill="#2b2622"/>
+    <path d="M21 28q3 2.5 6 0" fill="none" stroke="#2b2622" stroke-width="1.6" stroke-linecap="round"/>
+  </svg>`;
+}
+function avatarPicker(label = 'Your avatar') {
+  return `<div class="avatar-picker"><span class="avatar-title">${label}</span><div class="avatar-row">${AVATARS.map((a, i) =>
+    `<button type="button" class="av-btn" data-avatar="${i}" aria-pressed="${i === chosenAvatar}">${avatarSvg(a)}<span>${a.name}</span></button>`
+  ).join('')}</div></div>`;
+}
 function showLevels() {
   if (mode !== 'menu') attract();
   playerCount = netCoop.isOnline ? 2 : 1;
@@ -100,6 +121,7 @@ function showLevels() {
     : '';
   panel.innerHTML = `<div class="levels">
     <div class="levels-top"><h1>Pick a shift</h1>${switcher}</div>
+    ${avatarPicker()}
     <div class="wings">${wings.map(wing => `<section data-wing="${wing}"><h2>${wing}</h2>${LEVELS.map((l, i) => {
       if (l.wing !== wing) return '';
       const open = isOpen(playerCount, i), b = best(playerCount, i), cfg = playerCount === 1 ? l.one : l.two;
@@ -115,6 +137,7 @@ function showOnlineLobby() {
     <p class="wing">Two players, two computers</p>
     <h1>Online Co-op</h1>
     <p>Two players, each on their own computer. One hosts and sends an invite code, the other joins and sends a reply code back.</p>
+    ${avatarPicker()}
     <div class="online-box">
       <div class="online-row">
         <button data-rtc-host>Host Online</button>
@@ -132,6 +155,7 @@ function showClientWaiting(msg = 'Waiting for Host to pick a shift...') {
     <p class="wing">Online Co-op · Player 2</p>
     <h1>Connected!</h1>
     <p>${msg}</p>
+    ${avatarPicker('Pick your avatar')}
     <p>Move with <b>WASD</b> or the <b>arrows</b>, hold <b>Shift</b> to run, and use <b>Q E F</b> or <b>Z X C</b>. Gamepads work too.</p>
     <button data-disconnect class="second">Disconnect</button>
   </div>`;
@@ -243,6 +267,14 @@ panel.addEventListener('click', async e => {
   const b = e.target.closest('button');
   if (!b) return;
   b.blur();
+  if (b.dataset.avatar !== undefined) {
+    chosenAvatar = +b.dataset.avatar;
+    try { localStorage.setItem('zoomies-er-avatar', String(chosenAvatar)); } catch {}
+    panel.querySelectorAll('[data-avatar]').forEach(el => el.setAttribute('aria-pressed', el === b ? 'true' : 'false'));
+    if (netCoop.isOnline && netCoop.role === 'client') netCoop.sendAvatar(chosenAvatar);
+    else if (G && G.players[0]) { G.players[0].avatar = chosenAvatar; if (netCoop.isOnline) netCoop.pushSnapshot(true); }
+    return;
+  }
   if (b.hasAttribute('data-guide')) return guide();
   if (b.hasAttribute('data-online')) return showOnlineLobby();
   if (b.hasAttribute('data-disconnect')) { netCoop.disconnect(true); return showMenu(); }

@@ -102,6 +102,8 @@ button.plain { background:none; border:none; box-shadow:none; padding:8px 4px 0;
 [data-dog=golden] .name:before { background:#ebb35c }
 [data-dog=chihuahua] .name:before { background:#d49a6a }
 [data-dog=dane] .name:before { background:#7c8591 }
+[data-dog=dachshund] .name:before { background:#a85632 }
+[data-dog=shepherd] .name:before { background:#5a422e }
 .er-tag { display:inline-block; margin-left:6px; padding:1px 5px; border-radius:6px; background:#e94f4f; color:#fff; font-size:11px; font-weight:900; vertical-align:1px }
 @media (max-width:760px) { .wings { grid-template-columns:1fr } #panel:has(.levels) { width:100% } #tickets.many .ticket .trait { display:none } }
 @media (max-width:760px),(max-height:620px) { #overlay:has(.levels) { place-items:start center } }
@@ -138,3 +140,13 @@ button.plain { background:none; border:none; box-shadow:none; padding:8px 4px 0;
 button.mini { margin:6px 0 0; padding:5px 10px; font-size:13px; border-width:2px; box-shadow:0 3px var(--ink) }
 .net-pill button.mini { margin:0; background:var(--paper) }
 #netBadge { position:fixed; top:12px; left:14px; z-index:4; background:#187e79; color:#fff; border:2px solid var(--ink); border-radius:12px; padding:5px 11px; font-size:13px; font-weight:800; box-shadow:0 3px var(--ink) }
+
+/* Avatar picker */
+.avatar-picker { margin:12px 0 4px }
+.avatar-title { display:block; font-size:13px; font-weight:900; text-transform:uppercase; letter-spacing:.04em; color:#4d6469; margin-bottom:6px }
+.avatar-row { display:grid; grid-template-columns:repeat(8,1fr); gap:7px }
+.av-btn { display:flex; flex-direction:column; align-items:center; gap:2px; margin:0; padding:6px 4px 5px; background:var(--paper); border:2px solid var(--ink); border-radius:14px; box-shadow:0 3px var(--ink); font-size:12px; font-weight:800 }
+.av-btn svg { display:block; border-radius:50%; background:#f0e4c8 }
+.av-btn[aria-pressed=true] { background:var(--yellow); transform:translateY(-2px); box-shadow:0 5px var(--ink) }
+.online-lobby .avatar-row { grid-template-columns:repeat(4,1fr) }
+@media (max-width:760px) { .avatar-row { grid-template-columns:repeat(4,1fr) } }
