@@ -8,7 +8,7 @@ let ticketsFor = null, tickets = [], bars = [], statuses = [], chips = [];
 function buildTickets() {
   ticketsFor = G;
   ticketsEl.className = G.dogs.length > 4 ? 'many' : '';
-  ticketsEl.innerHTML = G.dogs.map(d => `<div class="ticket" data-dog="${d.id}"><div class="who"><b class="name">${d.name}</b> <span class="trait">${d.breed}</span></div>` +
+  ticketsEl.innerHTML = G.dogs.map(d => `<div class="ticket" data-dog="${d.id}"><div class="who"><b class="name">${d.name}</b> <span class="trait">${d.breed}</span>${d.urgent ? '<span class="er-tag">ER!</span>' : ''}</div>` +
     (d.plan.length ? `<div class="steps">${d.plan.map(k => `<span>${STEPS[k].label}</span>`).join('')}</div>` : `<div class="trait">${d.trait}</div>`) +
     '<div class="bar"><i></i></div><div class="status"></div><div class="priority"></div></div>').join('');
   tickets = [...ticketsEl.children];
@@ -23,6 +23,7 @@ function statusOf(d) {
   const key = nextStep(d);
   if (d.state === 'station') {
     if (key === 'med' && d.station.kind === 'exam') return `Needs ${d.med === 'pill' ? '' : 'a '}${ITEMS[d.med]}`;
+    if (key === 'cone' && d.station.kind === 'exam') return 'Needs a cone';
     if (key && STEPS[key].at === d.station.kind) return STEPS[key].auto ? (key === 'dry' ? 'Drying...' : 'Scanning...') : d.prog ? 'Hold still...' : 'Ready for you';
     return key ? `Done here. Next: ${STEPS[key].label}` : 'All done!'; // the owner is on the way
   }
@@ -113,12 +114,12 @@ function showIntro(n, i) {
 }
 function guide() {
   panel.innerHTML = `<h1>How to play</h1>
-    <p><b>P1</b> WASD · Q leash · E use · F treat<br><b>P2</b> Arrows · , leash · . use · / treat</p>
+    <p><b>P1</b> WASD · Q leash · E use · F treat<br><b>P2</b> Arrows · , leash · . use · / treat<br><b>Gamepads</b> Stick/D-pad · X leash · A use · B treat · Start pause</p>
     <ul>
       <li><b>Leash</b> a dog to lead it. Press leash again to let go, or to pop it into a tub or onto a table.</li>
       <li><b>Hold use</b> to latch a gate, scrub, trim or examine. The dryer and x-ray run by themselves.</li>
       <li><b>Boarding:</b> latch dogs in kennels, bring FOOD, and walk them to the yard to PLAY.</li>
-      <li><b>Grooming and vet:</b> follow the steps on each ticket. Wet dogs and waiting dogs wind up fast.</li>
+      <li><b>Grooming, Vet &amp; ER:</b> follow each ticket. Grab the mop to clear puddles, pass supplies over the ER counter, and use cones to quiet barking dogs.</li>
       <li>A full stress bar means <b>zoomies</b>, and they spread. Throw a treat, then leash the dog while it eats, or have two players corner it.</li>
       <li><b>HOME:</b> bring the dog to the front door. Send everyone home early for a time bonus.</li>
     </ul><button data-back>Back</button>`;
@@ -135,6 +136,8 @@ function endGame() {
     <p>Final score: <b>${total}</b>${newBest ? ' <b class="best">New best!</b>' : ''}${goal ? `<br>${goal - total} more for ${stars + 1} star${stars ? 's' : ''}` : ''}</p>
     <ul><li>Dogs sent home: ${s.home} of ${G.dogs.length}${missed ? ` (-${missed * 50})` : ''}</li>${bonus ? `<li>Time bonus: +${bonus}</li>` : ''}
     ${G.level.callTime ? `<li>Priority calls completed: ${s.calls} (+${20*s.calls})</li>` : ''}
+    ${s.triage ? `<li>ER triage bonuses: ${s.triage} (+${TUNE.triageBonus * s.triage})</li>` : ''}
+    ${s.mopped ? `<li>Puddles mopped: ${s.mopped}</li>` : ''}
     ${care ? `<li>Grooming and vet steps done: ${s.steps}</li>` : ''}<li>Zoomies: ${s.zoomies}${s.caught ? `, caught ${s.caught}` : ''}${s.yardBurns ? `, burned off in the yard ${s.yardBurns}` : ''}</li><li>Escapes: ${s.escapes}</li></ul>
     ${next ? `<button data-level="${i + 1}">Next level</button>` : ''}<button data-level="${i}" class="${next ? 'second' : ''}">Play again</button><button data-levels class="second">Levels</button>`;
   overlay.hidden = false;
@@ -164,10 +167,40 @@ const KEYS = [
   { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', use: 'Period', leash: 'Comma', treat: 'Slash' },
 ];
 const held = new Set();
+const padPrev = [{}, {}];
 function readMoves() {
+  const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
   G.players.forEach((p, i) => {
     const k = KEYS[i];
-    p.dx = held.has(k.right) - held.has(k.left); p.dy = held.has(k.down) - held.has(k.up);
+    let dx = held.has(k.right) - held.has(k.left), dy = held.has(k.down) - held.has(k.up);
+    if (dx || dy) padActive[i] = false;
+    const gp = pads[i];
+    if (gp && !dx && !dy) {
+      const ax = Math.abs(gp.axes[0] || 0) > 0.22 ? gp.axes[0] : 0;
+      const ay = Math.abs(gp.axes[1] || 0) > 0.22 ? gp.axes[1] : 0;
+      const dpx = (gp.buttons[15]?.pressed ? 1 : 0) - (gp.buttons[14]?.pressed ? 1 : 0);
+      const dpy = (gp.buttons[13]?.pressed ? 1 : 0) - (gp.buttons[12]?.pressed ? 1 : 0);
+      dx = dpx || ax; dy = dpy || ay;
+      if (dx || dy) padActive[i] = true;
+    }
+    p.dx = dx; p.dy = dy;
+  });
+}
+function pollGamepads() {
+  const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
+  pads.slice(0, playerCount).forEach((gp, i) => {
+    const prev = padPrev[i], btn = idx => !!gp.buttons[idx]?.pressed;
+    const use = btn(0), treat = btn(1), leash = btn(2), start = btn(9);
+    if (start && !prev.start && (mode === 'play' || mode === 'paused')) togglePause();
+    if (mode === 'play' && G?.players[i]) {
+      const p = G.players[i];
+      if (use || treat || leash) padActive[i] = true;
+      if (use && !prev.use) pressUse(p);
+      if (!use && prev.use) releaseUse(p);
+      if (leash && !prev.leash) pressLeash(p);
+      if (treat && !prev.treat) pressTreat(p);
+    }
+    prev.use = use; prev.treat = treat; prev.leash = leash; prev.start = start;
   });
 }
 function releaseAll() { held.clear(); if (G) for (const p of G.players) { p.hold = null; p.work = null; p.dx = p.dy = 0; } }
@@ -179,6 +212,7 @@ addEventListener('keydown', e => {
     if (!Object.values(k).includes(e.code)) return;
     e.preventDefault();
     if (e.repeat) return;
+    padActive[i] = false;
     held.add(e.code);
     const p = G.players[i];
     if (e.code === k.use) pressUse(p);
@@ -199,6 +233,7 @@ function frame(now) {
   requestAnimationFrame(frame); // booked first, so one bad frame can never freeze the game
   const dt = (now - last) / 1000;
   acc = Math.min(acc + dt, 0.1); last = now;
+  pollGamepads();
   while (acc >= STEP) {
     acc -= STEP;
     if (mode === 'play') { readMoves(); update(STEP); }

@@ -126,18 +126,57 @@ const ITEM_LOOKS = {
     part(g, GEO.cyl, '#fffaf0', [0, 0.02, 0], [0.17, 0.2, 0.17]); part(g, GEO.cyl, '#e8c9a0', [0, 0.02, 0], [0.07, 0.21, 0.07]);
     box(g, '#e94f64', 0.13, 0.045, 0.02, [0, 0.02, 0.17], 0.01); box(g, '#e94f64', 0.045, 0.13, 0.02, [0, 0.02, 0.17], 0.01);
   },
+  cone(g) {
+    const m = new THREE.Mesh(CONE, CONE_MAT); m.scale.setScalar(0.55); m.rotation.x = -Math.PI / 2; m.position.set(0, 0.04, 0); g.add(m);
+    part(g, GEO.ring, '#3f8fb5', [0, -0.05, 0], [0.15, 0.15, 0.18], [Math.PI / 2, 0, 0]);
+  },
+  mop(g) {
+    const s = group(g, 0.05, 0.08, 0.05); s.rotation.x = 0.45;
+    part(s, GEO.cyl, '#d8aa75', [0, 0.18, 0], [0.035, 0.92, 0.035]);
+    box(s, '#3f8fb5', 0.34, 0.08, 0.12, [0, -0.28, 0], 0.03);
+    for (let i = -2; i <= 2; i++) part(s, GEO.cyl, '#fffaf0', [i * 0.065, -0.36, 0], [0.032, 0.14, 0.032]);
+  },
 };
 function buildPharmacy(parent, glows) {
-  const g = group(parent, wx(102), 0, wz(572));
-  box(g, '#b9713f', 4.4, 0.62, 0.82, [0, 0.31, 0], 0.05);
-  for (let i = 0; i < 3; i++) { box(g, '#cf8b56', 1.3, 0.42, 0.04, [-1.46 + i * 1.46, 0.32, -0.42], 0.02); box(g, '#cf8b56', 1.3, 0.42, 0.04, [-1.46 + i * 1.46, 0.32, 0.42], 0.02); }
-  box(g, CARE.cream, 4.54, 0.1, 0.92, [0, 0.67, 0], 0.04);
-  SUPPLIES.slice(1).forEach((q, i) => {
-    const x = (q.x - 102) / U, tray = ['#8fcfc4', '#a9c6ea', '#f2b6a0'][i];
-    box(g, tray, 1.2, 0.07, 0.72, [x, 0.75, 0], 0.03);
-    for (const [dx, dz] of [[-0.36, -0.14], [0, 0.12], [0.36, -0.14]]) { const it = group(g, x + dx, 0.94, dz); it.scale.setScalar(1.05); ITEM_LOOKS[q.kind](it); }
+  const pharm = ROOMS.find(r => r.kind === 'pharmacy'), pw = pharm ? pharm.w : 205, cx = pw / 2;
+  const items = SUPPLIES.filter(q => q !== BIN && q.kind !== 'mop');
+  const g = group(parent, wx(cx), 0, wz(572)), bw = (pw - 24) / U;
+  box(g, '#b9713f', bw, 0.62, 0.82, [0, 0.31, 0], 0.05);
+  box(g, CARE.cream, bw + 0.14, 0.1, 0.92, [0, 0.67, 0], 0.04);
+  const trayColors = ['#8fcfc4', '#a9c6ea', '#f2b6a0', '#c9b8ee'];
+  const trayW = Math.min(1.2, (bw - 0.3) / items.length - 0.14);
+  items.forEach((q, i) => {
+    const x = (q.x - cx) / U;
+    box(g, trayColors[i % trayColors.length], trayW, 0.07, 0.72, [x, 0.75, 0], 0.03);
+    const spots = items.length > 3 ? [[-0.24, -0.12], [0.24, 0.12]] : [[-0.36, -0.14], [0, 0.12], [0.36, -0.14]];
+    for (const [dx, dz] of spots) { const it = group(g, x + dx, 0.94, dz); it.scale.setScalar(1.0); ITEM_LOOKS[q.kind](it); }
     glows.push({ q, at: [q.x, 530] });
   });
+}
+function buildMopStation(parent) {
+  const m = LAYOUT.mop;
+  const mat = new THREE.MeshStandardMaterial({ color: '#f2b441', roughness: 0.55 });
+  const g = group(parent, wx(m.x), 0, wz(202));
+  part(g, softBox(0.86, 0.62, 0.62, 0.08), mat, [0, 0.31, 0]);
+  part(g, GEO.cyl, '#7ccfe0', [0, 0.61, 0], [0.34, 0.05, 0.24]);
+  const handle = group(g, 0.12, 0.86, -0.05); handle.rotation.z = -0.22;
+  part(handle, GEO.cyl, '#d8aa75', [0, 0.25, 0], [0.035, 0.95, 0.035]);
+  return mat;
+}
+function buildPassThrough(parent) {
+  const pt = LAYOUT.passThrough;
+  const g = group(parent, wx(pt.x), 0, wz(pt.y));
+  box(g, '#fff3dc', 1.4, 0.14, 0.86, [0, 0.88, 0], 0.04);
+  box(g, '#ffcf53', 1.32, 0.05, 0.78, [0, 0.96, 0], 0.02);
+  const items = {};
+  for (const kind of ['bowl', 'pill', 'shot', 'wrap', 'cone']) {
+    const it = group(g, 0, 1.18, 0);
+    ITEM_LOOKS[kind](it);
+    it.scale.setScalar(1.35);
+    it.visible = false;
+    items[kind] = it;
+  }
+  return items;
 }
 
 /* Medallion pictures for the rooms that are not kennels, drawn around 0,0 */

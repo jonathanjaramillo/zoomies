@@ -17,7 +17,8 @@ scene.background = new THREE.Color('#86bd68');
 const portrait = new THREE.PerspectiveCamera(28, 1, 0.1, 100);
 const camera = new THREE.PerspectiveCamera(28, 1, 1, 200);
 
-scene.add(new THREE.HemisphereLight('#fff9f1', '#a09abb', 1.85));
+const hemi = new THREE.HemisphereLight('#fff9f1', '#a09abb', 1.85);
+scene.add(hemi);
 const sun = new THREE.DirectionalLight('#fff1db', 2.3);
 sun.position.set(-9, 20, 9);
 sun.castShadow = true;
@@ -25,6 +26,10 @@ sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -17, right: 17, top: 14, bottom: -14, near: 1, far: 50 });
 sun.shadow.normalBias = 0.04;
 scene.add(sun);
+const nightLamps = [[-5.5, 4.2, -1], [0.5, 4.2, 0.5]].map(([x, y, z]) => {
+  const l = new THREE.PointLight('#ffcf7a', 0, 18, 1.4); l.position.set(x, y, z); scene.add(l); return l;
+});
+let winGlass = null;
 
 /* ---------- Building blocks ---------- */
 const matCache = {};
@@ -69,7 +74,7 @@ const HEART = (() => {
 
 /* ---------- The clinic ---------- */
 const doorViews = [];
-let binMat, ball, clinic = null, builtLayout = null, stationViews = [], glowPads = [];
+let binMat, mopMat = null, passView = null, ball, clinic = null, builtLayout = null, stationViews = [], glowPads = [];
 const flat = (w, d, x, y, z, material, parent = scene) => {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), material);
   m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); m.receiveShadow = true; parent.add(m);
@@ -268,6 +273,7 @@ function buildClinic() {
 
   // Back wall: windows and sign
   const glass = new THREE.MeshStandardMaterial({ color: '#9fdcf0', roughness: 0.2, emissive: '#4a9ab5', emissiveIntensity: 0.35 });
+  winGlass = glass;
   for (const x of [55, 560]) {
     box(clinic, '#ffffff', 1.7, 0.95, 0.1, [wx(x), 1.15, wz(10)]);
     part(clinic, softBox(1.45, 0.7, 0.1), glass, [wx(x), 1.15, wz(12)]);
@@ -369,6 +375,8 @@ function buildClinic() {
     return Object.assign(v, { q });
   });
   if (LAYOUT.supplies.length) buildPharmacy(clinic, glowPads);
+  mopMat = LAYOUT.mop ? buildMopStation(clinic) : null;
+  passView = LAYOUT.passThrough ? buildPassThrough(clinic) : null;
   for (const p of glowPads) {
     p.m = flat(2.4, 1.5, wx(p.at[0]), 0.035, wz(p.at[1]), new THREE.MeshBasicMaterial({ map: glowMap, transparent: true, depthWrite: false }), clinic);
     p.m.receiveShadow = false; p.m.visible = false;
@@ -426,8 +434,14 @@ const LOOKS = {
   terrier1: { breed: 'terrier', size: 1.14, coat: '#4a4752', under: '#6d6976', leg: '#4a4752', long: 0.4, eye: DARK, collar: '#e94f64', ear: '#35323c', tuft: '#7f7b88' },
   poodle:   { breed: 'poodle', size: 1.24, coat: '#fbeee6', under: '#fffaf5', leg: '#f6dcd0', long: 0.42, eye: DARK, collar: '#e94f64' },
   poodle1:  { breed: 'poodle', size: 1.24, coat: '#8a5b41', under: '#a87a5c', leg: '#b98d70', long: 0.42, eye: DARK, collar: '#3f8fb5' },
-  corgi:    { breed: 'corgi', size: 1.2, coat: '#e8994a', under: '#fff8ea', leg: '#fff8ea', long: 0.56, eye: DARK, collar: '#3f8fb5', short: 0.58 },
-  corgi1:   { breed: 'corgi', size: 1.2, coat: '#54433c', under: '#fff8ea', leg: '#e8994a', long: 0.56, eye: DARK, collar: '#f2b441', short: 0.58 },
+  corgi:      { breed: 'corgi',     size: 1.2,  coat: '#e8994a', under: '#fff8ea', leg: '#fff8ea', long: 0.56, eye: DARK, collar: '#3f8fb5', short: 0.58 },
+  corgi1:     { breed: 'corgi',     size: 1.2,  coat: '#54433c', under: '#fff8ea', leg: '#e8994a', long: 0.56, eye: DARK, collar: '#f2b441', short: 0.58 },
+  golden:     { breed: 'golden',    size: 1.42, coat: '#ebb35c', under: '#fff1cc', leg: '#f0c070', long: 0.54, eye: DARK, collar: '#237979', ear: '#d9993e' },
+  golden1:    { breed: 'golden',    size: 1.38, coat: '#f7e2b5', under: '#fffaf0', leg: '#f7e2b5', long: 0.54, eye: DARK, collar: '#e94f64', ear: '#e5cb94' },
+  chihuahua:  { breed: 'chihuahua', size: 0.84, coat: '#e6b88a', under: '#fff5e4', leg: '#e6b88a', long: 0.4,  eye: DARK, collar: '#e94f64', ear: '#d49a6a' },
+  chihuahua1: { breed: 'chihuahua', size: 0.84, coat: '#3b3330', under: '#d9a473', leg: '#d9a473', long: 0.4,  eye: DARK, collar: '#ffcf53', ear: '#3b3330' },
+  dane:       { breed: 'dane',      size: 1.58, coat: '#8a929e', under: '#b0b7c2', leg: '#8a929e', long: 0.56, eye: DARK, collar: '#c93434', saddle: '#555c66', ear: '#555c66' },
+  dane1:      { breed: 'dane',      size: 1.56, coat: '#f4f0e8', under: '#fffaf2', leg: '#f4f0e8', long: 0.56, eye: DARK, collar: '#3f8fb5', saddle: '#2f2b28', ear: '#2f2b28' },
 };
 // The cone of shame
 const CONE = new THREE.CylinderGeometry(0.52, 0.27, 0.4, 28, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.12);
@@ -440,7 +454,7 @@ function dressDog(v, d) {
   x.suds.visible = d.state === 'station' && scrub > 0.02; x.suds.scale.setScalar(0.5 + scrub * 0.5);
   x.drops.visible = d.wet; x.drops.position.y = -((clock * 0.5) % 1) * 0.12;
   x.scarf.visible = x.bow.visible = did('trim');
-  x.plaster.visible = did('med') && d.med !== 'wrap'; x.cone.visible = did('med') && d.med === 'wrap';
+  x.plaster.visible = did('med') && d.med !== 'wrap'; x.cone.visible = d.coned || (did('med') && d.med === 'wrap');
 }
 function buildDog(look) {
   const k = LOOKS[look], id = k.breed, root = group(scene), body = group(root), L = k.long;
@@ -448,7 +462,7 @@ function buildDog(look) {
   const torso = group(body, 0, 0.44, 0);
   part(torso, GEO.ball, k.coat, [0, 0, 0], [0.27, 0.26, L]);
   part(torso, GEO.ball, k.under, [0, -0.06, 0.1], [0.24, 0.23, L * 0.86]);
-  if (id === 'beagle') part(torso, GEO.ball, k.saddle, [0, 0.06, -0.06], [0.265, 0.23, L * 0.68]);
+  if (id === 'beagle' || id === 'dane') part(torso, GEO.ball, k.saddle, [0, 0.06, -0.06], [0.265, 0.23, L * 0.68]);
   part(torso, GEO.ring, k.collar, [0, 0.13, L * 0.7], [0.21, 0.21, 0.3], [-0.5, 0, 0]);
   const legs = [[-1, 1], [1, 1], [-1, -1], [1, -1]].map(([s, f]) => {
     const g = group(body, s * 0.15, 0.34, f * L * 0.62);
@@ -474,8 +488,11 @@ function buildDog(look) {
     if (id === 'husky') {
       part(g, GEO.cone, k.coat, [0, 0.13, 0], [0.11, 0.3, 0.08]);
       part(g, GEO.cone, '#f6c9c0', [0, 0.11, 0.045], [0.06, 0.2, 0.045]);
-    } else if (id === 'beagle') part(g, GEO.ball, k.ear, [s * 0.11, -0.18, 0], [0.06, 0.24, 0.13], [0, 0, s * 0.2]);
-    else if (id === 'corgi') {
+    } else if (id === 'beagle' || id === 'golden' || id === 'dane') part(g, GEO.ball, k.ear, [s * 0.11, -0.18, 0], [0.06, id === 'golden' ? 0.26 : 0.24, 0.13], [0, 0, s * 0.2]);
+    else if (id === 'chihuahua') {
+      part(g, GEO.cone, k.ear, [s * 0.12, 0.18, 0], [0.16, 0.36, 0.06], [0, 0, -s * 0.45]);
+      part(g, GEO.cone, '#f6c9c0', [s * 0.12, 0.16, 0.035], [0.1, 0.24, 0.04], [0, 0, -s * 0.45]);
+    } else if (id === 'corgi') {
       part(g, GEO.ball, k.coat, [s * 0.03, 0.14, 0], [0.12, 0.2, 0.06], [0, 0, -s * 0.25]);
       part(g, GEO.ball, '#f6c9c0', [s * 0.03, 0.13, 0.035], [0.075, 0.145, 0.045], [0, 0, -s * 0.25]);
     } else if (id === 'poodle') for (const [x, y, z] of [[0.1, -0.1, 0], [0.15, -0.24, 0.02], [0.12, -0.33, -0.03]]) part(g, GEO.ball, k.coat, [s * x, y, z], 0.115);
@@ -695,9 +712,12 @@ const CARE_ICONS = {
   PILLS(c) { c.scale(0.5, 0.5); c.fillStyle = '#e4694f'; ROOM_ICONS.pharmacy(c); },
   SHOT(c) { c.rotate(0.8); c.fillStyle = '#49b8ac'; c.fillRect(-3.5, -4, 7, 10); c.fillStyle = '#33291f'; c.fillRect(-0.8, -11, 1.6, 7); c.fillRect(-1.2, 6, 2.4, 4); c.fillRect(-4, 9, 8, 2); },
   BANDAGE(c) { c.rotate(-0.6); c.fillStyle = '#eebd8a'; c.beginPath(); c.roundRect(-10, -4.5, 20, 9, 4.5); c.fill(); c.fillStyle = '#fff3dc'; c.fillRect(-3.5, -4.5, 7, 9); },
+  CONE(c) { c.fillStyle = '#7ccfe0'; c.strokeStyle = '#3f8fb5'; c.lineWidth = 2; c.beginPath(); c.moveTo(-9, -6); c.lineTo(9, -6); c.lineTo(5, 7); c.lineTo(-5, 7); c.closePath(); c.fill(); c.stroke(); },
 };
 const careLabel = d => { const key = nextStep(d); return key === 'med' ? { pill: 'PILLS', shot: 'SHOT', wrap: 'BANDAGE' }[d.med] : key && STEPS[key].label.toUpperCase(); };
 const PROMPT_KEYS = [{ use: 'E', leash: 'Q' }, { use: '.', leash: ',' }];
+const PAD_KEYS = [{ use: 'A', leash: 'X' }, { use: 'A', leash: 'X' }];
+const padActive = [false, false];
 // What the nearest station or counter would do for this player, as [key, words].
 function promptFor(p) {
   const q = nearestStation(p), d = q && q.dog;
@@ -707,7 +727,14 @@ function promptFor(p) {
     if (p.work === q) return null;
     if (here && STEPS[key].hand) return ['use', `Hold to ${STEPS[key].verb}`];
     if (here && key === 'med') return p.item === d.med ? ['use', 'Give medicine'] : null;
+    if (here && key === 'cone') return p.item === 'cone' ? ['use', 'Put cone on'] : null;
     return here || p.dog ? null : ['leash', 'Take down'];
+  }
+  const pass = nearPassThrough(p);
+  if (pass) {
+    if (pass.item && !p.item) return ['use', `Grab ${ITEMS[pass.item]}`];
+    if (!pass.item && p.item && p.item !== 'mop') return ['use', 'Set on counter'];
+    if (pass.item && p.item && p.item !== 'mop') return ['use', `Swap for ${ITEMS[pass.item]}`];
   }
   const s = nearestSupply(p);
   return s && s !== BIN ? ['use', p.item === s.kind ? 'Put back' : `Take ${ITEMS[s.kind]}`] : null;
@@ -715,7 +742,7 @@ function promptFor(p) {
 function drawPrompt(p) {
   const hint = p.stun > 0 ? null : promptFor(p);
   if (!hint) return;
-  const key = PROMPT_KEYS[p.i][hint[0]], low = p.y > 480, [x, y0] = screen(p.x, p.y, low ? 2.1 : 0), y = y0 + (low ? -14 : 34);
+  const key = (padActive[p.i] ? PAD_KEYS : PROMPT_KEYS)[p.i][hint[0]], low = p.y > 480, [x, y0] = screen(p.x, p.y, low ? 2.1 : 0), y = y0 + (low ? -14 : 34);
   ctx.font = font(13); ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
   const w = ctx.measureText(hint[1]).width + 40;
   pill(x, y, w + 4, 28, '#203e46'); pill(x, y, w, 24, '#fff8e6');
@@ -768,6 +795,12 @@ function drawLabels() {
       bubbleIcon(kind, x - w / 2 + 16, by);
       ctx.fillStyle = '#33291f'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(kind, x - w / 2 + 30, by + 1);
     }
+    if (d.urgent && G.t < d.triageUntil) {
+      const left = Math.ceil(d.triageUntil - G.t), ty = y - (kind ? 50 : 24);
+      ctx.font = font(11); const txt = `ER! ${left}s`, tw = ctx.measureText(txt).width + 16;
+      pill(x, ty, tw + 2, 18, '#203e46'); pill(x, ty, tw, 15, '#e94f4f');
+      ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(txt, x, ty + 0.5);
+    }
   }
   for (const p of G.players) drawPrompt(p);
   for (const p of G.players) if (p.hold && p.hold.door.state === 'closed') {
@@ -784,19 +817,55 @@ function drawLabels() {
   }
 }
 
+/* ---------- Weather (rain) & Mailman ---------- */
+const rainGroup = group(scene);
+const rainDrops = Array.from({ length: 65 }, () => {
+  const m = part(rainGroup, GEO.cyl, '#c8eeff', [wx(rand(625, 955)), rand(0.2, 6.5), wz(rand(10, 590))], [0.018, 0.42, 0.018], [0, 0, 0.14]);
+  m.castShadow = m.receiveShadow = false;
+  return m;
+});
+rainGroup.visible = false;
+function updateAtmosphere(dt) {
+  const night = mode !== 'menu' && !!G.level.night;
+  const rain = mode !== 'menu' && !!G.level.rain;
+  scene.background.set(night ? '#283d52' : '#86bd68');
+  hemi.color.set(night ? '#6a84b8' : '#fff9f1');
+  hemi.groundColor.set(night ? '#2c334a' : '#a09abb');
+  hemi.intensity = night ? 1.4 : 1.85;
+  sun.color.set(night ? '#c8dcff' : '#fff1db');
+  sun.intensity = night ? 1.6 : 2.3;
+  for (const l of nightLamps) l.intensity = night ? 18 : 0;
+  if (winGlass) {
+    winGlass.color.set(night ? '#2b476b' : '#9fdcf0');
+    winGlass.emissive.set(night ? '#ffcf7a' : '#4a9ab5');
+    winGlass.emissiveIntensity = night ? 0.85 : 0.35;
+  }
+  rainGroup.visible = rain;
+  if (rain && !calmMotion.matches) {
+    for (const r of rainDrops) {
+      r.position.y -= 11 * dt; r.position.x -= 1.4 * dt;
+      if (r.position.y < 0.1) { r.position.set(wx(rand(625, 955)), rand(4.5, 6.8), wz(rand(10, 590))); }
+    }
+  }
+}
+
 /* ---------- Per-frame sync ---------- */
 let shown = null, views = null, clock = 0;
 const treatViews = new Map(), seenFloats = new WeakSet();
 function buildViews() {
-  if (views) for (const v of [...views.players, ...views.dogs, ...views.owners]) discard(v.root);
+  if (views) for (const v of [...views.players, ...views.dogs, ...views.owners, views.mailman]) discard(v.root);
   for (const m of treatViews.values()) scene.remove(m);
   treatViews.clear();
   shown = G;
   if (builtLayout !== LAYOUT) buildClinic();
+  const mailman = buildPerson('#3b6ea5', '#e5b28a', '#4a3525', 'cap');
+  box(mailman.body, '#8a5a34', 0.22, 0.32, 0.36, [-0.36, 0.42, 0], 0.04); // mail satchel
+  mailman.root.visible = false;
   views = {
     players: G.players.map((p, i) => i ? buildPerson('#28b8ae', '#a86f47', '#2f221c', 'cap') : buildPerson('#ff5a5a', '#f3c6a0', '#7b3f22', 'bun')),
     dogs: G.dogs.map(d => buildDog(d.look)),
     owners: G.dogs.map((d, i) => [['#5a7fd0', '#e0a77c', '#3b2a20', ''], ['#8b62c4', '#f3c6a0', '#d99a3a', 'bun'], ['#e0912f', '#8a5a3c', '#231a16', 'cap'], ['#4f9a6a', '#c98d62', '#17110f', 'bun'], ['#d9608a', '#f0c09a', '#5a3320', ''], ['#4b5a78', '#a86f47', '#8f8a86', 'cap']][i % 6]).map(a => buildPerson(...a)),
+    mailman,
   };
   views.players.forEach((v, i) => { v.lastCd = 0; v.mark = part(v.root, new THREE.TorusGeometry(0.5, 0.045, 6, 32), ['#ff5a5a', '#28b8ae'][i], [0, 0.03, 0], 1, [Math.PI / 2, 0, 0]); v.mark.castShadow = false; });
 }
@@ -827,9 +896,11 @@ function draw(realDt = 1 / 60) {
 
   // Highlight what each player would use right now.
   const hot = new Set();
-  let binHot = false;
-  if (mode === 'play') for (const p of G.players) if (nearestStation(p)) continue; else if (nearestSupply(p)) binHot ||= nearestSupply(p) === BIN; else hot.add(nearestDoor(p));
+  let binHot = false, mopHot = false;
+  if (mode === 'play') for (const p of G.players) if (nearestStation(p)) continue; else if (nearestSupply(p)) { const s = nearestSupply(p); binHot ||= s === BIN; mopHot ||= s.kind === 'mop'; } else hot.add(nearestDoor(p));
   binMat.emissive.set(binHot ? '#7a4a10' : '#000000');
+  if (mopMat) mopMat.emissive.set(mopHot ? '#7a5c00' : '#000000');
+  if (passView && G.passThrough) for (const kind in passView) passView[kind].visible = G.passThrough.item === kind;
   const feedable = mode !== 'menu' && G.players.some(p => p.item === 'bowl') ? hungryKennels() : new Set();
   const pulse = calmMotion.matches ? 0.85 : 0.7 + Math.sin(clock * 6) * 0.3;
   for (const v of doorViews) {
@@ -848,9 +919,11 @@ function draw(realDt = 1 / 60) {
     v.since += dt;
     if (v.tick) v.tick(q, d, !!step && step.at === q.kind && (step.auto ? mode !== 'ready' : G.players.some(p => p.work === q)) && dt > 0, dt, v);
   }
-  // Light up where a leashed dog goes next, and the medicine a patient on the table needs.
+  // Light up where a leashed dog goes next, and the medicine or cone a patient on the table needs.
   const nextUp = new Set(G.players.filter(p => p.dog && nextStep(p.dog)).map(p => STEPS[nextStep(p.dog)].at));
-  const meds = new Set(G.dogs.filter(d => d.state === 'station' && nextStep(d) === 'med' && d.station.kind === 'exam' && !G.players.some(p => p.item === d.med)).map(d => d.med));
+  const meds = new Set(G.dogs.filter(d => d.state === 'station' && d.station.kind === 'exam' &&
+    ((nextStep(d) === 'med' && !G.players.some(p => p.item === d.med)) || (nextStep(d) === 'cone' && !G.players.some(p => p.item === 'cone'))))
+    .map(d => nextStep(d) === 'cone' ? 'cone' : d.med));
   for (const { q, m } of glowPads) {
     m.visible = q.i !== undefined ? !q.dog && nextUp.has(q.kind) : meds.has(q.kind);
     m.material.opacity = pulse;
@@ -915,16 +988,25 @@ function draw(realDt = 1 / 60) {
   }
   for (const [t, g] of treatViews) if (!G.treats.includes(t)) { scene.remove(g); treatViews.delete(t); }
 
+  const mv = views.mailman, mm = G.mailman;
+  mv.root.visible = !!(mm && mm.active && mode !== 'menu');
+  if (mv.root.visible) {
+    const ms = track(mv, mm, dt);
+    turn(mv, Math.abs(mm.y - 300) < 90 ? Math.PI / 2 : 0, 8, dt);
+    animatePerson(mv, ms, dt, { wave: Math.abs(mm.y - 300) < 90, phase: 4 });
+  }
+
   for (const f of G.floats) {
     if (seenFloats.has(f)) continue;
     seenFloats.add(f);
     if (/POP|Bonk/.test(f.text)) burst(f.x, f.y, ['#ffd84d', '#ffffff'], 12);
-    else if (/ZOOMIES/.test(f.text)) burst(f.x, f.y, ['#ffd84d', '#ff7a4d', '#ffffff'], 18, GEO.ball, 0.4, 0.18);
-    else if (/Good dog|All better/.test(f.text)) burst(f.x, f.y + 20, ['#ff6f8b', '#ff9db0'], 7, HEART, 1.3, 0.15);
-    else if (/Squeaky|^Dry |sharp|Checked|X-ray clear/.test(f.text)) burst(f.x, f.y + 20, ['#ffd84d', '#ffffff', '#8fe0d6'], 14, GEO.ball, 1.2, 0.12);
+    else if (/ZOOMIES|Mailman/.test(f.text)) burst(f.x, f.y, ['#ffd84d', '#ff7a4d', '#ffffff'], 18, GEO.ball, 0.4, 0.18);
+    else if (/Good dog|All better|Coned/.test(f.text)) burst(f.x, f.y + 20, ['#ff6f8b', '#ff9db0'], 7, HEART, 1.3, 0.15);
+    else if (/Squeaky|^Dry |sharp|Checked|X-ray clear|Clean|Triage/.test(f.text)) burst(f.x, f.y + 20, ['#ffd84d', '#ffffff', '#8fe0d6'], 14, GEO.ball, 1.2, 0.12);
     else if (/Fed|Played|zoomed out|went home/.test(f.text)) burst(f.x, f.y + 26, ['#ff6f8b', '#ff9db0'], 9, HEART, 0.9, 0.17);
-    else if (/is here$/.test(f.text)) burst(45, f.y, ['#ffffff'], 8);
+    else if (/is here$|arrived/.test(f.text)) burst(45, f.y, ['#ffffff'], 8);
   }
+  updateAtmosphere(dt);
   updateBall(dt); updatePuffs(dt);
   frameCamera();
   if (mode === 'menu') {

@@ -58,16 +58,18 @@ button[data-n="2"] { background:var(--paper) }
 .switch { display:flex; gap:8px }
 .switch button { margin:0; padding:8px 16px; font-size:15px; background:var(--paper) }
 .switch button[aria-pressed=true] { background:var(--yellow) }
-.wings { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin-top:16px }
+.wings { display:grid; grid-template-columns:repeat(2,1fr); gap:14px; margin-top:14px }
 .wings section { background:#8fcfc455; border-radius:20px; padding:12px 12px 14px }
 .wings section[data-wing=Grooming] { background:#c9b8ee55 }
 .wings section[data-wing="Vet office"] { background:#a9c6ea66 }
+.wings section[data-wing=Emergency] { background:#f5a9a266 }
 .wings h2 { margin:0 0 2px 4px; font-size:19px; font-weight:900 }
 .level { display:flex; align-items:center; gap:10px; width:100%; margin:9px 0 0; padding:9px 11px; background:var(--paper); text-align:left; font-size:16px }
 .level:hover { background:#fff }
 .level .num { flex:none; display:grid; place-items:center; width:36px; height:36px; border-radius:50%; background:#398e89; color:#fff9e8; font-size:19px; box-shadow:inset 0 0 0 3px #398e89,inset 0 0 0 4.5px #fff8e6ba }
 [data-wing=Grooming] .num { background:#8a6cc4; box-shadow:inset 0 0 0 3px #8a6cc4,inset 0 0 0 4.5px #fff8e6ba }
 [data-wing="Vet office"] .num { background:#597daf; box-shadow:inset 0 0 0 3px #597daf,inset 0 0 0 4.5px #fff8e6ba }
+[data-wing=Emergency] .num { background:#c93434; box-shadow:inset 0 0 0 3px #c93434,inset 0 0 0 4.5px #fff8e6ba }
 .level .info { flex:1; min-width:0; line-height:1.2 }
 .level small { display:block; font-size:13px; font-weight:650; color:#4d6469 }
 .level:disabled { cursor:not-allowed; background:#e9e5d8; box-shadow:none; border-color:#6f8488; transform:none }
@@ -101,6 +103,10 @@ button.plain { background:none; border:none; box-shadow:none; padding:8px 4px 0;
 .many .steps { gap:3px; font-size:11px } .many .steps span { padding:3px 4px }
 [data-dog=poodle] .name:before { background:#f0a9b8 }
 [data-dog=corgi] .name:before { background:#f0b061 }
+[data-dog=golden] .name:before { background:#ebb35c }
+[data-dog=chihuahua] .name:before { background:#d49a6a }
+[data-dog=dane] .name:before { background:#7c8591 }
+.er-tag { display:inline-block; margin-left:6px; padding:1px 5px; border-radius:6px; background:#e94f4f; color:#fff; font-size:11px; font-weight:900; vertical-align:1px }
 @media (max-width:760px) { .wings { grid-template-columns:1fr } #panel:has(.levels) { width:100% } #tickets.many .ticket .trait { display:none } }
 @media (max-width:760px),(max-height:620px) { #overlay:has(.levels) { place-items:start center } }
 @media (max-width:1300px) { .many .steps { align-items:center; height:17px } .many .steps span:not(.now) { font-size:0; width:11px; height:11px; padding:0; border-radius:50% } }

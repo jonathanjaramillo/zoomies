@@ -5,7 +5,7 @@ const gameSound = (() => {
   const sliders = [...controls.querySelectorAll('input')];
   const tracks = {}, buses = {}, loops = new Map(), last = new Map();
   let context, music, previous, state, lastScore, lastCall;
-  let dogs, players, doors;
+  let dogs, players, doors, mailRang;
   const muted = () => document.hidden || mode === 'paused';
   function volume() {
     for (const input of sliders) {
@@ -93,7 +93,7 @@ const gameSound = (() => {
       dogs = G.dogs.map(()=>({}));
       players = G.players.map(()=>({}));
       doors = DOORS.map(d=>d.state);
-      lastScore = 0; lastCall = null;
+      lastScore = 0; lastCall = null; mailRang = false;
       last.clear();
     }
     if (mode !== 'play') {
@@ -109,6 +109,8 @@ const gameSound = (() => {
         music.target = target;
       }
     }
+    if (G.mailman?.rang && !mailRang) effect('alert',.42,1.15,.5);
+    mailRang = !!G.mailman?.rang;
     if (G.call && G.call !== lastCall) effect('ding',.36);
     lastCall = G.call;
     if (G.score > lastScore) effect('reward',.49);
@@ -128,13 +130,14 @@ const gameSound = (() => {
     G.dogs.forEach((d,i) => {
       const old = dogs[i];
       if (present(d)) {
+        const voice = { golden: ['beagle', .88], chihuahua: ['terrier', 1.38], dane: ['husky', .72] }[d.id] || [d.id, 1];
         if ((d.state==='waiting' && old.state!=='waiting') || d.barkIn > old.bark)
-          effect(d.id,.32,d.look===d.id?1:1.1,1);
+          effect(voice[0],.32,voice[1]*(d.look===d.id?1:1.1),1);
         if (d.eat > (old.eat || 0)) effect('crunch',.46);
         if (d.state==='zoom' && old.state!=='zoom') effect('skid',.38);
         if (d.stress>=TUNE.bowAt && old.stress<TUNE.bowAt) effect('alert',.28,.92,1);
         if (d.stress>=TUNE.wiggleAt && d.stress<TUNE.bowAt && old.stress<TUNE.wiggleAt)
-          effect('whine',.48,{husky:.82,beagle:.95,corgi:.89,poodle:1.1,terrier:1.24}[d.id],2);
+          effect('whine',.48,{husky:.82,beagle:.95,corgi:.89,poodle:1.1,terrier:1.24,golden:.86,chihuahua:1.38,dane:.7}[d.id]||1,2);
         if (d.state!=='station' && Math.hypot(d.x-old.x,d.y-old.y)>.35) {
           walking = true;
           running ||= d.state==='zoom';
