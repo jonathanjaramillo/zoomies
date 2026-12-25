@@ -2,8 +2,8 @@
 
 /* ---------- HUD and menus ---------- */
 const hud = document.getElementById('hud'), overlay = document.getElementById('overlay'), panel = document.getElementById('panel');
-hud.innerHTML = '<div id="tickets"></div><div id="score" class="badge"></div><div id="clock" class="badge"></div>';
-const clockEl = document.getElementById('clock'), scoreEl = document.getElementById('score'), ticketsEl = document.getElementById('tickets');
+hud.innerHTML = '<div id="tickets"></div><div id="score" class="badge"></div><div id="clock" class="badge"></div><div id="netBadge" hidden></div>';
+const clockEl = document.getElementById('clock'), scoreEl = document.getElementById('score'), ticketsEl = document.getElementById('tickets'), netBadge = document.getElementById('netBadge');
 let ticketsFor = null, tickets = [], bars = [], statuses = [], chips = [];
 function buildTickets() {
   ticketsFor = G;
@@ -42,6 +42,12 @@ function drawHud() {
   clockEl.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
   clockEl.classList.toggle('late', left <= 30);
   scoreEl.textContent = `Score ${G.score}`;
+  netBadge.hidden = !netCoop.isOnline;
+  if (netCoop.isOnline) {
+    const tag = netCoop.role === 'host' ? 'Online · P1 Host' : 'Online · P2';
+    const ms = netCoop.pingMs != null ? ` (${netCoop.pingMs}ms)` : '';
+    netBadge.textContent = tag + ms;
+  }
   G.dogs.forEach((d, i) => {
     bars[i].style.width = `${d.stress}%`; bars[i].style.background = stressColor(d.stress);
     statuses[i].textContent = statusOf(d);
@@ -77,33 +83,111 @@ function attract() {
   G.dogs.forEach((d, i) => Object.assign(d, { state: 'free', x: 754 + i * 46, y: [282, 305, 289][i], stress: 0 }));
 }
 function showMenu() {
+  if (netCoop.role !== 'off') netCoop.disconnect(true);
   attract();
   panel.innerHTML = `<div class="cover">
     <div class="paws" aria-hidden="true"><svg viewBox="0 0 100 80" width="64" fill="currentColor"><ellipse cx="50" cy="57" rx="28" ry="21"/><ellipse cx="14" cy="33" rx="10" ry="14" transform="rotate(-28 14 33)"/><ellipse cx="36" cy="16" rx="10" ry="14"/><ellipse cx="64" cy="16" rx="10" ry="14"/><ellipse cx="86" cy="33" rx="10" ry="14" transform="rotate(28 86 33)"/></svg></div>
     <h1>Zoomies <em>ER</em></h1>
     <p>Board them. Bathe them. Patch them up.<br>Just don't let them get the zoomies!</p>
-    ${startButtons}<button data-guide>How to play</button></div>`;
+    ${startButtons}<button data-online class="online-btn">Online co-op</button><button data-guide>How to play</button></div>`;
   overlay.hidden = false;
 }
 function showLevels(n) {
   if (mode !== 'menu') attract();
-  playerCount = n;
+  playerCount = netCoop.isOnline ? 2 : n;
   const wings = [...new Set(LEVELS.map(l => l.wing))];
+  const switcher = netCoop.isOnline
+    ? `<div class="net-pill">Online · P1 Host <button data-disconnect class="mini">Disconnect</button></div>`
+    : `<div class="switch" role="group" aria-label="Players">${[1, 2].map(k => `<button data-n="${k}" aria-pressed="${k === playerCount}">${k} player${k > 1 ? 's' : ''}</button>`).join('')}</div>`;
   panel.innerHTML = `<div class="levels">
-    <div class="levels-top"><h1>Pick a shift</h1><div class="switch" role="group" aria-label="Players">
-      ${[1, 2].map(k => `<button data-n="${k}" aria-pressed="${k === n}">${k} player${k > 1 ? 's' : ''}</button>`).join('')}</div></div>
+    <div class="levels-top"><h1>Pick a shift</h1>${switcher}</div>
     <div class="wings">${wings.map(wing => `<section data-wing="${wing}"><h2>${wing}</h2>${LEVELS.map((l, i) => {
       if (l.wing !== wing) return '';
-      const open = isOpen(n, i), b = best(n, i), cfg = n === 1 ? l.one : l.two;
+      const open = isOpen(playerCount, i), b = best(playerCount, i), cfg = playerCount === 1 ? l.one : l.two;
       return `<button class="level" data-level="${i}" ${open ? '' : 'disabled'}><b class="num">${i + 1}</b>
         <span class="info"><b>${l.name}${l.open ? " ⚡" : ""}</b><small>${open ? `${cfg.dogs.length} dogs${b.score ? ` · best ${b.score}` : ''}` : 'Earn a star above'}</small></span>${open ? starRow(b.stars) : '<span class="lock" aria-hidden="true"></span>'}</button>`;
     }).join('')}</section>`).join('')}</div>
     <button class="plain" data-back>Back</button></div>`;
   overlay.hidden = false;
 }
+function showOnlineLobby() {
+  if (mode !== 'menu') attract();
+  panel.innerHTML = `<div class="online-lobby">
+    <p class="wing">Peer-to-Peer · No server required</p>
+    <h1>Online Co-op</h1>
+    <p>Play 2-player co-op over the internet with an invite code, or test instantly across two browser tabs.</p>
+    <div class="online-box">
+      <h3>Quick 2-Tab Test (Same Browser)</h3>
+      <div class="online-row">
+        <button data-tab-host>Host (This Browser)</button>
+        <button data-tab-join class="second">Join (This Browser)</button>
+      </div>
+    </div>
+    <div class="online-box">
+      <h3>Play Over the Internet (WebRTC)</h3>
+      <div class="online-row">
+        <button data-rtc-host>Host Online</button>
+        <button data-rtc-join class="second">Join Online</button>
+      </div>
+      <div id="rtcArea"></div>
+    </div>
+    <p id="netStatus" class="net-status"></p>
+    <button class="plain" data-back>Back</button>
+  </div>`;
+  overlay.hidden = false;
+}
+function showClientWaiting(msg = 'Waiting for Host to pick a shift...') {
+  panel.innerHTML = `<div class="online-lobby">
+    <p class="wing">Online Co-op · Player 2</p>
+    <h1>Connected!</h1>
+    <p>${msg}</p>
+    <p>You can use <b>WASD + Q/E/F</b>, <b>Arrows + ,/./ /</b>, or a <b>Gamepad</b>.</p>
+    <button data-disconnect class="second">Disconnect</button>
+  </div>`;
+  overlay.hidden = false;
+}
+function syncClientOverlay() {
+  if (netCoop.role !== 'client' || !netCoop.isOnline) return;
+  if (mode === 'play') { overlay.hidden = true; return; }
+  if (mode === 'ready') {
+    const l = LEVELS[levelIndex], c = G.cfg, tip = t => t.replace(/\{(\w+)\}/g, (_, k) => keyFor(1, k));
+    panel.innerHTML = `<p class="wing">${l.wing} · Level ${levelIndex + 1} · Online Co-op (P2)</p><h1>${l.name}</h1><p>${l.blurb}</p>
+      <ul>${l.tips.map(t => `<li>${tip(t)}</li>`).join('')}</ul>
+      <p class="net-status">Waiting for Host to start the shift...</p>
+      <button data-disconnect class="second">Disconnect</button>`;
+    overlay.hidden = false;
+  } else if (mode === 'paused') {
+    panel.innerHTML = '<h1>Paused</h1><p>Press P or Resume to carry on.</p><button data-resume>Resume</button><button data-disconnect class="second">Disconnect</button>';
+    overlay.hidden = false;
+  } else if (mode === 'over') {
+    const { missed, bonus, total, stars } = tally(), s = G.stats;
+    panel.innerHTML = `<p class="wing">Level ${levelIndex + 1} · ${LEVELS[levelIndex].name} · Online Co-op</p>
+      <h1>${missed ? 'Shift over' : 'Everyone went home'}</h1>${starRow(stars, 'big')}
+      <p>Final score: <b>${total}</b></p>
+      <ul><li>Dogs sent home: ${s.home} of ${G.dogs.length}${missed ? ` (-${missed * 50})` : ''}</li>${bonus ? `<li>Time bonus: +${bonus}</li>` : ''}
+      ${s.triage ? `<li>ER triage bonuses: ${s.triage} (+${TUNE.triageBonus * s.triage})</li>` : ''}
+      ${s.mopped ? `<li>Puddles mopped: ${s.mopped}</li>` : ''}
+      <li>Zoomies: ${s.zoomies}${s.caught ? `, caught ${s.caught}` : ''}${s.yardBurns ? `, burned off in the yard ${s.yardBurns}` : ''}</li><li>Escapes: ${s.escapes}</li></ul>
+      <p class="net-status">Waiting for Host...</p><button data-disconnect class="second">Disconnect</button>`;
+    overlay.hidden = false;
+  }
+}
+netCoop.setOnStatus(info => {
+  const el = document.getElementById('netStatus');
+  if (el && info.msg) el.textContent = info.msg;
+  if (info.status === 'connected') {
+    if (info.role === 'host') showLevels(2);
+    else if (info.role === 'client') showClientWaiting();
+  } else if (info.status === 'disconnected') {
+    mode = 'menu';
+    panel.innerHTML = `<h1>Disconnected</h1><p>${info.msg || 'Your co-op partner left the session.'}</p><button data-back>Back to menu</button>`;
+    overlay.hidden = false;
+  }
+});
 const keyFor = (n, k) => { const cap = i => `<kbd>${PROMPT_KEYS[i][k]}</kbd>`; return n === 1 ? cap(0) : `${cap(0)}/${cap(1)}`; };
 function showIntro(n, i) {
   newGame(n, i); mode = 'ready';
+  if (netCoop.isOnline && netCoop.role === 'host') netCoop.pushSnapshot(true);
   const l = LEVELS[i], c = G.cfg, tip = t => t.replace(/\{(\w+)\}/g, (_, k) => keyFor(n, k));
   panel.innerHTML = `<p class="wing">${l.wing} · Level ${i + 1} · ${n} player${n > 1 ? 's' : ''}</p><h1>${l.name}</h1><p>${l.blurb}</p>
     <ul>${l.tips.map(t => `<li>${tip(t)}</li>`).join('')}</ul>
@@ -141,23 +225,78 @@ function endGame() {
     ${care ? `<li>Grooming and vet steps done: ${s.steps}</li>` : ''}<li>Zoomies: ${s.zoomies}${s.caught ? `, caught ${s.caught}` : ''}${s.yardBurns ? `, burned off in the yard ${s.yardBurns}` : ''}</li><li>Escapes: ${s.escapes}</li></ul>
     ${next ? `<button data-level="${i + 1}">Next level</button>` : ''}<button data-level="${i}" class="${next ? 'second' : ''}">Play again</button><button data-levels class="second">Levels</button>`;
   overlay.hidden = false;
+  if (netCoop.isOnline && netCoop.role === 'host') netCoop.pushSnapshot(true);
 }
 function togglePause(force) {
+  if (netCoop.isOnline && netCoop.role === 'client') {
+    if (!force && (mode === 'play' || mode === 'paused')) netCoop.sendEvent('pause');
+    return;
+  }
   if (mode === 'play') {
     mode = 'paused'; releaseAll();
     panel.innerHTML = '<h1>Paused</h1><p>Press P to carry on.</p><button data-resume>Resume</button><button data-level="' + levelIndex + '" class="second">Restart</button><button data-levels class="second">Levels</button>';
     overlay.hidden = false;
-  } else if (mode === 'paused' && !force) { mode = 'play'; overlay.hidden = true; }
+    if (netCoop.isOnline) netCoop.pushSnapshot(true);
+  } else if (mode === 'paused' && !force) {
+    mode = 'play'; overlay.hidden = true;
+    if (netCoop.isOnline) netCoop.pushSnapshot(true);
+  }
 }
-panel.addEventListener('click', e => {
+panel.addEventListener('click', async e => {
   const b = e.target.closest('button');
   if (!b) return;
   b.blur();
   if (b.hasAttribute('data-guide')) return guide();
+  if (b.hasAttribute('data-online')) return showOnlineLobby();
+  if (b.hasAttribute('data-disconnect')) { netCoop.disconnect(true); return showMenu(); }
+  if (b.hasAttribute('data-tab-host')) { try { netCoop.hostLocalTab(null); } catch (err) { document.getElementById('netStatus').textContent = err.message; } return; }
+  if (b.hasAttribute('data-tab-join')) { try { netCoop.joinLocalTab(null); } catch (err) { document.getElementById('netStatus').textContent = err.message; } return; }
+  if (b.hasAttribute('data-rtc-host')) {
+    const area = document.getElementById('rtcArea'), st = document.getElementById('netStatus');
+    st.textContent = 'Creating invite code...';
+    try {
+      const code = await netCoop.hostWebRTC(null);
+      area.innerHTML = `<label class="net-label">1. Send this Invite Code to Player 2:<textarea id="inviteOut" readonly rows="2">${code}</textarea></label>
+        <button data-copy="inviteOut" class="mini">Copy Invite Code</button>
+        <label class="net-label">2. Paste Player 2's Reply Code here:<textarea id="answerIn" rows="2" placeholder="Paste reply code..."></textarea></label>
+        <button data-rtc-accept>Connect</button>`;
+    } catch (err) { st.textContent = 'Error: ' + err.message; }
+    return;
+  }
+  if (b.hasAttribute('data-rtc-accept')) {
+    const st = document.getElementById('netStatus'), val = document.getElementById('answerIn')?.value || '';
+    try { await netCoop.acceptAnswer(val); } catch (err) { st.textContent = 'Could not connect: ' + err.message; }
+    return;
+  }
+  if (b.hasAttribute('data-rtc-join')) {
+    const area = document.getElementById('rtcArea');
+    area.innerHTML = `<label class="net-label">1. Paste Host's Invite Code here:<textarea id="inviteIn" rows="2" placeholder="Paste invite code..."></textarea></label>
+      <button data-rtc-reply>Generate Reply Code</button><div id="replyBox"></div>`;
+    return;
+  }
+  if (b.hasAttribute('data-rtc-reply')) {
+    const st = document.getElementById('netStatus'), val = document.getElementById('inviteIn')?.value || '';
+    st.textContent = 'Creating reply code...';
+    try {
+      const reply = await netCoop.joinWebRTC(val, null);
+      document.getElementById('replyBox').innerHTML = `<label class="net-label">2. Send this Reply Code back to the Host:<textarea id="replyOut" readonly rows="2">${reply}</textarea></label>
+        <button data-copy="replyOut" class="mini">Copy Reply Code</button>`;
+    } catch (err) { st.textContent = 'Invalid invite code: ' + err.message; }
+    return;
+  }
+  if (b.dataset.copy) {
+    const t = document.getElementById(b.dataset.copy);
+    if (t) { t.select(); navigator.clipboard?.writeText(t.value).catch(() => {}); b.textContent = 'Copied!'; }
+    return;
+  }
   if (b.hasAttribute('data-back')) return showMenu();
   if (b.dataset.level) return showIntro(playerCount, +b.dataset.level);
   if (b.hasAttribute('data-levels')) return showLevels(playerCount);
-  if (b.hasAttribute('data-start')) { mode = 'play'; held.clear(); overlay.hidden = true; return; }
+  if (b.hasAttribute('data-start')) {
+    mode = 'play'; held.clear(); overlay.hidden = true;
+    if (netCoop.isOnline && netCoop.role === 'host') netCoop.pushSnapshot(true);
+    return;
+  }
   if (b.dataset.n) showLevels(+b.dataset.n); else togglePause();
 });
 
@@ -171,6 +310,9 @@ const padPrev = [{}, {}];
 function readMoves() {
   const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
   G.players.forEach((p, i) => {
+    if (netCoop.isOnline && netCoop.role === 'host' && i === 1) {
+      p.dx = netCoop.remoteMove.dx; p.dy = netCoop.remoteMove.dy; return;
+    }
     const k = KEYS[i];
     let dx = held.has(k.right) - held.has(k.left), dy = held.has(k.down) - held.has(k.up);
     if (dx || dy) padActive[i] = false;
@@ -186,29 +328,68 @@ function readMoves() {
     p.dx = dx; p.dy = dy;
   });
 }
+function readClientMove() {
+  const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
+  let dx = (held.has(KEYS[0].right) || held.has(KEYS[1].right) ? 1 : 0) - (held.has(KEYS[0].left) || held.has(KEYS[1].left) ? 1 : 0);
+  let dy = (held.has(KEYS[0].down) || held.has(KEYS[1].down) ? 1 : 0) - (held.has(KEYS[0].up) || held.has(KEYS[1].up) ? 1 : 0);
+  if (dx || dy) padActive[0] = false;
+  const gp = pads[0];
+  if (gp && !dx && !dy) {
+    const ax = Math.abs(gp.axes[0] || 0) > 0.22 ? gp.axes[0] : 0;
+    const ay = Math.abs(gp.axes[1] || 0) > 0.22 ? gp.axes[1] : 0;
+    const dpx = (gp.buttons[15]?.pressed ? 1 : 0) - (gp.buttons[14]?.pressed ? 1 : 0);
+    const dpy = (gp.buttons[13]?.pressed ? 1 : 0) - (gp.buttons[12]?.pressed ? 1 : 0);
+    dx = dpx || ax; dy = dpy || ay;
+    if (dx || dy) padActive[0] = true;
+  }
+  netCoop.sendMove(dx, dy);
+}
 function pollGamepads() {
   const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
-  pads.slice(0, playerCount).forEach((gp, i) => {
+  const limit = netCoop.isOnline ? 1 : playerCount;
+  pads.slice(0, limit).forEach((gp, i) => {
     const prev = padPrev[i], btn = idx => !!gp.buttons[idx]?.pressed;
     const use = btn(0), treat = btn(1), leash = btn(2), start = btn(9);
     if (start && !prev.start && (mode === 'play' || mode === 'paused')) togglePause();
     if (mode === 'play' && G?.players[i]) {
-      const p = G.players[i];
       if (use || treat || leash) padActive[i] = true;
-      if (use && !prev.use) pressUse(p);
-      if (!use && prev.use) releaseUse(p);
-      if (leash && !prev.leash) pressLeash(p);
-      if (treat && !prev.treat) pressTreat(p);
+      if (netCoop.isOnline && netCoop.role === 'client') {
+        if (use && !prev.use) netCoop.sendEvent('useDown');
+        if (!use && prev.use) netCoop.sendEvent('useUp');
+        if (leash && !prev.leash) netCoop.sendEvent('leash');
+        if (treat && !prev.treat) netCoop.sendEvent('treat');
+      } else {
+        const p = G.players[i];
+        if (use && !prev.use) pressUse(p);
+        if (!use && prev.use) releaseUse(p);
+        if (leash && !prev.leash) pressLeash(p);
+        if (treat && !prev.treat) pressTreat(p);
+      }
     }
     prev.use = use; prev.treat = treat; prev.leash = leash; prev.start = start;
   });
 }
 function releaseAll() { held.clear(); if (G) for (const p of G.players) { p.hold = null; p.work = null; p.dx = p.dy = 0; } }
 addEventListener('keydown', e => {
-  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.metaKey || e.ctrlKey || e.altKey || e.target?.matches('textarea, input')) return;
   if (e.code === 'KeyP' && !e.repeat) return togglePause();
   if (mode !== 'play') return;
-  KEYS.slice(0, playerCount).forEach((k, i) => {
+  if (netCoop.isOnline && netCoop.role === 'client') {
+    for (const k of KEYS) {
+      if (!Object.values(k).includes(e.code)) continue;
+      e.preventDefault();
+      if (e.repeat) return;
+      padActive[0] = false;
+      held.add(e.code);
+      if (e.code === k.use) netCoop.sendEvent('useDown');
+      if (e.code === k.leash) netCoop.sendEvent('leash');
+      if (e.code === k.treat) netCoop.sendEvent('treat');
+      return;
+    }
+    return;
+  }
+  const activeCount = netCoop.isOnline && netCoop.role === 'host' ? 1 : playerCount;
+  KEYS.slice(0, activeCount).forEach((k, i) => {
     if (!Object.values(k).includes(e.code)) return;
     e.preventDefault();
     if (e.repeat) return;
@@ -222,9 +403,15 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => {
   held.delete(e.code);
-  if (mode === 'play') KEYS.slice(0, playerCount).forEach((k, i) => { if (e.code === k.use) releaseUse(G.players[i]); });
+  if (mode !== 'play') return;
+  if (netCoop.isOnline && netCoop.role === 'client') {
+    if (KEYS.some(k => e.code === k.use)) netCoop.sendEvent('useUp');
+    return;
+  }
+  const activeCount = netCoop.isOnline && netCoop.role === 'host' ? 1 : playerCount;
+  KEYS.slice(0, activeCount).forEach((k, i) => { if (e.code === k.use) releaseUse(G.players[i]); });
 });
-addEventListener('blur', () => togglePause(true));
+addEventListener('blur', () => { if (!netCoop.isOnline) togglePause(true); });
 
 /* ---------- Main loop: fixed 60 Hz steps ---------- */
 const STEP = 1 / 60;
@@ -236,9 +423,12 @@ function frame(now) {
   pollGamepads();
   while (acc >= STEP) {
     acc -= STEP;
-    if (mode === 'play') { readMoves(); update(STEP); }
-
+    if (mode === 'play') {
+      if (netCoop.isOnline && netCoop.role === 'client') readClientMove();
+      else { readMoves(); update(STEP); }
+    }
   }
+  netCoop.tick(dt);
   draw(dt); drawHud(); gameSound.tick();
 }
 showMenu();
