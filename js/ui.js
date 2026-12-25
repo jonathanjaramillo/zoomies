@@ -217,7 +217,7 @@ function showIntro(n, i) {
     ${l.callTime ? '<p class="callTip"><b>★ Priority calls</b> · Finish the highlighted task in time for 20 points and −10 stress for every dog outside zoomies. No penalty for skipping.</p>' : ''}
     ${shiftOptions(n,l)}
     <p class="goals">${c.stars.map((g, k) => `<span>${starRow(k + 1)}${g}</span>`).join('')}</p>
-    <button data-start>Start shift</button><button data-levels class="second">Levels</button>`;
+    <div class="actions"><button data-start>Start shift</button><button data-levels class="second">Levels</button></div>`;
   overlay.hidden = false;
 }
 function guide() {

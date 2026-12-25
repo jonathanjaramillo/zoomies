@@ -142,7 +142,8 @@ function buildClinic() {
       if (kind === 'kennel') { shade(48,q.top?48:137,44); shade(166,q.top?48:137,21); }
       for (const t of STATIONS) if (t.room === q.id) shade(t.x-x,t.y-y+10,38,1.55);
       if (kind === 'pharmacy') shade(102,148,42,2.3);
-      c.translate(kind === 'kennel' ? 102 : w/2, kind === 'kennel' ? 94 : q.top ? 122 : kind === 'surgery' ? 51 : 78);
+      c.translate(kind === 'kennel' ? 102 : kind === 'surgery' ? w/2 + 32 : w/2, // clear of the operating light
+        kind === 'kennel' ? 94 : q.top ? 122 : kind === 'surgery' ? 51 : 78);
       c.fillStyle=theme.badges[tone];
       if (theme.badge) theme.badge(c,34,theme.badges[tone]); else { c.beginPath(); c.arc(0,0,34,0,7); c.fill(); }
       c.strokeStyle=theme.inlay[1];

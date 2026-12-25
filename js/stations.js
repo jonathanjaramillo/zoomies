@@ -191,9 +191,12 @@ const ROOM_ICONS = {
   pharmacy(c) { c.rotate(-0.7); c.beginPath(); c.roundRect(-20, -9, 40, 18, 9); c.fill(); c.fillStyle = '#ffcf53'; c.beginPath(); c.roundRect(0, -9, 20, 18, [0, 9, 9, 0]); c.fill(); },
 };
 
+// A scalpel: handle, collar and curved blade.
 ROOM_ICONS.surgery = c => {
-  c.font = '900 13px system-ui';
-  c.fillText('SURGERY',0,0);
+  c.rotate(-0.75);
+  c.beginPath(); c.roundRect(-24, -4.5, 25, 9, 4); c.fill();
+  c.beginPath(); c.rect(3, -4.5, 3, 9); c.fill();
+  c.beginPath(); c.moveTo(8, -5); c.lineTo(25, -5); c.quadraticCurveTo(20, 7, 8, 7); c.closePath(); c.fill();
 };
 STATION_LOOKS.surgery = g => {
   tableBase(g, '#198979');
