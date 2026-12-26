@@ -22,9 +22,9 @@ const STATION_LOOKS = {
     part(g, GEO.cyl, CARE.gold, [0.98, 0.82, -0.2], [0.045, 0.5, 0.045]);
     part(g, GEO.cyl, CARE.gold, [0.86, 1.04, -0.2], [0.045, 0.3, 0.045], [0, 0, Math.PI / 2]);
     for (const z of [-0.36, -0.04]) part(g, GEO.ball, CARE.coral, [0.98, 0.74, z], 0.07);
-    const duck = group(g, -0.78, 0.68, 0.2);
+    const duck = moves(group(g, -0.78, 0.68, 0.2));
     part(duck, GEO.ball, '#ffcf53', [0, 0, 0], [0.13, 0.09, 0.1]); part(duck, GEO.ball, '#ffcf53', [0.07, 0.12, 0], 0.075); part(duck, GEO.cone, '#ff8a4c', [0.16, 0.12, 0], [0.03, 0.06, 0.03], [0, 0, -Math.PI / 2]);
-    const suds = group(g, 0, 0.64, 0);
+    const suds = moves(group(g, 0, 0.64, 0));
     for (let i = 0; i < 20; i++) { const a = i * 2.4, k = 0.55 + (i % 4) * 0.13; part(suds, GEO.ball, '#ffffff', [Math.cos(a) * k * 0.95, 0.02, Math.sin(a) * k * 0.45], 0.09 + (i % 3) * 0.035); }
     return { lift: 0.3, tick(q, d, busy, dt, v) {
       const want = d && (nextStep(d) === 'bath' ? 0.25 + d.prog * 0.75 : 0.5);
@@ -39,7 +39,7 @@ const STATION_LOOKS = {
     box(g, CARE.violet, 0.5, 0.62, 0.34, [-0.78, 1.0, -0.42], 0.12);
     box(g, CARE.violet, 0.2, 0.5, 0.18, [-0.78, 0.6, -0.44], 0.05);
     part(g, GEO.cyl, CARE.cream, [-0.78, 1.04, -0.23], [0.2, 0.05, 0.2], [Math.PI / 2, 0, 0]);
-    const fan = group(g, -0.78, 1.04, -0.19);
+    const fan = moves(group(g, -0.78, 1.04, -0.19));
     for (let i = 0; i < 3; i++) box(fan, '#5d469a', 0.3, 0.07, 0.02, [0, 0, 0], 0.01).rotation.z = i * 2.094 / 2;
     const nozzle = group(g, -0.46, 1.16, -0.32); nozzle.rotation.set(0.35, -0.5, -0.5);
     part(nozzle, GEO.cyl, CARE.cream, [0.12, 0, 0], [0.09, 0.34, 0.09], [0, 0, Math.PI / 2]);
@@ -170,7 +170,7 @@ function buildPassThrough(parent) {
   box(g, '#ffcf53', 1.32, 0.05, 0.78, [0, 0.96, 0], 0.02);
   const items = {};
   for (const kind of ['bowl', 'pill', 'shot', 'wrap', 'cone']) {
-    const it = group(g, 0, 1.18, 0);
+    const it = moves(group(g, 0, 1.18, 0));
     ITEM_LOOKS[kind](it);
     it.scale.setScalar(1.35);
     it.visible = false;

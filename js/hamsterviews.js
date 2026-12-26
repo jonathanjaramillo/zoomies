@@ -100,7 +100,7 @@ function buildTank(parent, t) {
   box(g, '#ecd7a4', w - 0.08, 0.08, dep - 0.08, [0, 0.45, 0]);
   for (let i = 0; i < 9; i++) part(g, GEO.ball, i % 2 ? '#f6e7bf' : '#dcc183', [Math.sin(i * 2.4) * 0.6, 0.5, Math.cos(i * 1.9) * 0.3], [0.09, 0.03, 0.07]);
   // The wheel stands at the back, clear of the hamster
-  const wheel = group(g, 0.44, 0.83, -0.24);
+  const wheel = moves(group(g, 0.44, 0.83, -0.24));
   part(wheel, GEO.ring, pad, [0, 0, 0], [0.27, 0.27, 0.5]);
   for (let i = 0; i < 3; i++) part(wheel, GEO.cyl, '#fff3dc', [0, 0, 0], [0.014, 0.5, 0.014], [0, 0, i * Math.PI / 3]);
   const glass = (gw, gd, x, z) => { const m = new THREE.Mesh(softBox(gw, 0.7, gd, 0.01), TANK_GLASS); m.position.set(x, 0.79, z); g.add(m); };
@@ -110,7 +110,7 @@ function buildTank(parent, t) {
   for (const z of [-1, 1]) box(g, '#fff3dc', w, 0.05, 0.05, [0, 1.15, z * (dep / 2 - 0.02)], 0.01);
   for (const x of [-1, 1]) box(g, '#fff3dc', 0.05, 0.05, dep, [x * (w / 2 - 0.02), 1.15, 0], 0.01);
   // An open frame with bars, so you can still see who is inside
-  const lid = group(g, 0, 1.2, -dep / 2);
+  const lid = moves(group(g, 0, 1.2, -dep / 2));
   for (const z of [0.05, dep - 0.03]) box(lid, pad, w + 0.04, 0.07, 0.1, [0, 0, z], 0.02);
   for (const x of [-1, 1]) box(lid, pad, 0.1, 0.07, dep, [x * (w / 2 - 0.03), 0, dep / 2], 0.02);
   for (let i = 1; i < 8; i++) box(lid, '#fff3dc', 0.025, 0.03, dep - 0.08, [-w / 2 + i * w / 8, 0, dep / 2], 0.008);

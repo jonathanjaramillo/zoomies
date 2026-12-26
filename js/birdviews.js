@@ -122,7 +122,7 @@ function buildCage(parent, c) {
   part(g, GEO.ring, color, [0, 1.68, 0], 0.075);
   part(g, GEO.cyl, '#8a5a34', [0, 0.91, 0], [0.03, 0.9, 0.03], [0, 0, Math.PI / 2]); // the perch inside
   part(g, GEO.cyl, '#9adcea', [0.3, 0.68, 0.16], [0.08, 0.08, 0.08]);
-  const cover = group(g, 0, 0.62, 0), cloth = new THREE.Mesh(COVER_SHAPE, new THREE.MeshStandardMaterial({ color, roughness: 0.95, side: THREE.DoubleSide }));
+  const cover = moves(group(g, 0, 0.62, 0)), cloth = new THREE.Mesh(COVER_SHAPE, new THREE.MeshStandardMaterial({ color, roughness: 0.95, side: THREE.DoubleSide }));
   cloth.castShadow = cloth.receiveShadow = true; cover.add(cloth);
   // Moons and stars sewn round the front
   for (const [a, y, r] of [[-0.75, 0.32, 0.05], [-0.3, 0.52, 0.035], [0.05, 0.26, 0.06], [0.45, 0.5, 0.04], [0.85, 0.3, 0.05]]) part(cover, GEO.ball, '#fff3dc', [Math.sin(a) * 0.545, y, Math.cos(a) * 0.545], [r, r, 0.02], [0, a, 0]);

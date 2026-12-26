@@ -444,8 +444,10 @@ const STEP = 1 / 60;
 let last = performance.now(), acc = 0;
 function frame(now) {
   requestAnimationFrame(frame); // booked first, so one bad frame can never freeze the game
-  const dt = (now - last) / 1000;
-  acc = Math.min(acc + dt, 0.1); last = now;
+  const dt = (now - last) / 1000, whole = Math.max(1, Math.round(dt / STEP)) * STEP;
+  // Screens and browsers report 60 Hz frames slightly early or late. Count those as exact steps,
+  // or now and then a frame gets no step and the next one gets two, which shows as a hitch.
+  acc = Math.min(acc + (Math.abs(dt - whole) < 0.001 ? whole : dt), 0.1); last = now;
   pollGamepads();
   while (acc >= STEP) {
     acc -= STEP;

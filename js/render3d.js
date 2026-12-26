@@ -12,6 +12,7 @@ const canvas = document.getElementById('c'), labels = document.getElementById('l
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate = false; // refreshShadows decides when
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#86bd68');
 const portrait = new THREE.PerspectiveCamera(28, 1, 0.1, 100);
@@ -78,6 +79,43 @@ function softBox(w, h, d, r = 0.05) {
   const g = new THREE.ExtrudeGeometry(s, { depth: d - 2 * r, bevelSize: r, bevelThickness: r, bevelSegments: 3 });
   g.translate(0, 0, r - d / 2);
   return g;
+}
+// Marks a group that moves or hides on its own, so mergeStill leaves it alone.
+const moves = g => { g.userData.moves = true; return g; };
+const stillMat = weatherMaterial({ vertexColors: true, roughness: 0.75 });
+// Joins every still, plainly colored piece under root into one or two meshes. The picture is the
+// same, but the clinic no longer costs hundreds of draw calls, twice each because of shadows.
+function mergeStill(root) {
+  const plain = new Set(Object.values(matCache)), shared = new Set([...Object.values(GEO), HEART, CONE]), sets = {};
+  root.updateMatrixWorld(true);
+  const toRoot = root.matrixWorld.clone().invert(), at = new THREE.Matrix4();
+  (function visit(o) {
+    if (o.userData.moves || !o.visible) return;
+    if (o.isMesh && !o.isInstancedMesh && plain.has(o.material) && !o.children.length && o.matrixWorld.determinant() > 0)
+      (sets[`${o.castShadow} ${o.receiveShadow}`] ||= []).push(o);
+    o.children.forEach(visit);
+  })(root);
+  for (const list of Object.values(sets)) {
+    let verts = 0, corners = 0;
+    for (const { geometry: g } of list) { verts += g.attributes.position.count; corners += g.index ? g.index.count : g.attributes.position.count; }
+    const pos = new Float32Array(verts * 3), nor = new Float32Array(verts * 3), col = new Float32Array(verts * 3), index = new Uint32Array(corners);
+    let v = 0, k = 0;
+    for (const m of list) {
+      const g = m.geometry, n = g.attributes.position.count, { r, g: green, b } = m.material.color;
+      at.multiplyMatrices(toRoot, m.matrixWorld);
+      const P = g.attributes.position.clone().applyMatrix4(at), N = g.attributes.normal.clone().applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(at));
+      pos.set(P.array, v * 3); nor.set(N.array, v * 3);
+      for (let i = v; i < v + n; i++) { col[i * 3] = r; col[i * 3 + 1] = green; col[i * 3 + 2] = b; }
+      if (g.index) for (let i = 0; i < g.index.count; i++) index[k++] = v + g.index.getX(i); else for (let i = 0; i < n; i++) index[k++] = v + i;
+      v += n;
+      m.removeFromParent(); if (!shared.has(g)) g.dispose();
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setIndex(new THREE.BufferAttribute(index, 1));
+    const m = new THREE.Mesh(g, stillMat);
+    m.castShadow = list[0].castShadow; m.receiveShadow = list[0].receiveShadow; root.add(m);
+  }
 }
 const box = (parent, color, w, h, d, pos, r) => part(parent, softBox(w, h, d, r), color, pos);
 function paint(w, h, fn) {
@@ -239,7 +277,7 @@ function buildClinic() {
   });
   for (const d of DOORS) {
     const up = !d.vertical && d.y < 300;
-    const pivot = d.vertical ? group(clinic, wx(d.x), 0, wz(d.y - HALF)) : group(clinic, wx(d.x - HALF), 0, wz(d.y));
+    const pivot = moves(d.vertical ? group(clinic, wx(d.x), 0, wz(d.y - HALF)) : group(clinic, wx(d.x - HALF), 0, wz(d.y)));
     const m = new THREE.MeshStandardMaterial({ color: '#f29f38', roughness: 0.6 }), L = HALF * 2 / U;
     for (const y of [0.16, 0.7]) part(pivot, softBox(L - 0.08, 0.13, 0.13), m, [L / 2, y, 0]);
     for (let i = 0; i < 6; i++) part(pivot, GEO.cyl, m, [0.1 + i * (L - 0.2) / 5, 0.42, 0], [0.045, 0.66, 0.045]);
@@ -276,7 +314,7 @@ function buildClinic() {
     box(g,'#fff8e6',1.47,.08,.86,[0,.67,0]);
     const items = {};
     for (const kind of stock) {
-      const item = group(g,0,.95,0);
+      const item = moves(group(g,0,.95,0));
       ITEM_LOOKS[kind](item);
       item.scale.setScalar(1.45);
       items[kind] = item;
@@ -301,6 +339,7 @@ function buildClinic() {
     p.m = flat(2.4, 1.5, wx(p.at[0]), 0.035, wz(p.at[1]), new THREE.MeshBasicMaterial({ map: glowMap, transparent: true, depthWrite: false }), clinic);
     p.m.receiveShadow = false; p.m.visible = false;
   }
+  mergeStill(clinic);
 }
 
 /* Puddles left by wet dogs */
@@ -887,7 +926,8 @@ function updateAtmosphere(dt) {
   scene.background.set(light.sky);
   hemi.color.set(light.hemi); hemi.groundColor.set(light.ground); hemi.intensity = light.hemiPower;
   sun.color.set(light.sun); sun.intensity = light.sunPower;
-  for (const l of nightLamps) l.intensity = light.lamps;
+  // A lamp at zero still costs time on every pixel, so switch it right off by day.
+  for (const l of nightLamps) { l.intensity = light.lamps; l.visible = light.lamps > 0; }
   if (winGlass) { winGlass.color.set(light.glass); winGlass.emissive.set(light.glow); winGlass.emissiveIntensity = light.glowPower; }
   if (theme.tick && !calmMotion.matches) theme.tick(dt);
   const remaining = G.events.thunder - G.t;
@@ -957,10 +997,22 @@ function updateBall(dt) {
   ball.m.rotation.z -= ball.vx * dt / 10; ball.m.rotation.x += ball.vy * dt / 10;
 }
 
+// Shadows follow every frame while anything travels or swings, since a late shadow would shimmer.
+// When everyone is only breathing or wagging, every second frame looks the same for less work.
+let shadowSkipped = false;
+function refreshShadows() {
+  const swinging = k => k > 0.01 && k < 0.99;
+  const busy = [...views.players, ...views.dogs, ...views.owners, views.mailman].some(v => v.root.visible && (v.speed > 8 || swinging(v.grow) || v.fall > 0.01))
+    || Math.hypot(ball.vx, ball.vy) > 4 || G.treats.some(t => t.fly > 0) || G.events.squirrel > G.t
+    || doorViews.some(v => v.d.push > 0 || swinging(v.open)) || tankViews.some(v => swinging(v.open)) || cageViews.some(v => swinging(v.drop));
+  shadowSkipped = !busy && !shadowSkipped;
+  renderer.shadowMap.needsUpdate = !shadowSkipped;
+}
+
 function draw(realDt = 1 / 60) {
   const dt = mode === 'paused' ? 0 : Math.min(realDt, 0.1);
   clock += dt;
-  if (shown !== G) buildViews();
+  if (shown !== G) { buildViews(); shadowSkipped = true; } // a new scene always gets fresh shadows
 
   // Highlight what each player would use right now.
   const hot = new Set();
@@ -1085,7 +1137,7 @@ function draw(realDt = 1 / 60) {
   }
   updateAtmosphere(dt);
   updateBall(dt); updatePuffs(dt);
-  frameCamera();
+  frameCamera(); refreshShadows();
   if (mode === 'menu') {
     portrait.aspect = camera.aspect;
     portrait.updateProjectionMatrix();
